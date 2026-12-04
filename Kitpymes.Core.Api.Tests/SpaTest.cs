@@ -49,7 +49,7 @@ namespace Kitpymes.Core.Api.Tests
         {
             var app = new ApplicationBuilder(new ServiceCollection().BuildServiceProvider());
 
-            Assert.Throws<Exception>(() => app.LoadSpa((SpaSettings)null!));
+            Assert.ThrowsExactly<Kitpymes.Core.Shared.Util.SharedException>(() => app.LoadSpa((SpaSettings)null!));
         }
 
         [TestMethod]

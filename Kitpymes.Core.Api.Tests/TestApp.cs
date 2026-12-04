@@ -35,6 +35,9 @@ namespace Kitpymes.Core.Api.Tests
                 {
                     web.UseTestServer();
 
+                    // Fijo: la sesión mira si es Development, y la máquina puede tener ASPNETCORE_ENVIRONMENT puesto.
+                    web.UseEnvironment("Production");
+
                     if (contentRoot is not null)
                     {
                         web.UseContentRoot(contentRoot);
