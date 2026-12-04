@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Kitpymes.Core.Api.ApiSession;
 using Kitpymes.Core.Api.ApiSession.Settings;
 using Microsoft.AspNetCore.Builder;
+using SessionOptions = Kitpymes.Core.Api.ApiSession.Settings.SessionOptions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
