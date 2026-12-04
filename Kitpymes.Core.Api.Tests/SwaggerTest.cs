@@ -1,0 +1,131 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Threading.Tasks;
+using Kitpymes.Core.Api.Swagger;
+using Kitpymes.Core.Api.Swagger.Settings;
+using Kitpymes.Core.Api.Versioning;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Swashbuckle.AspNetCore.Swagger;
+
+namespace Kitpymes.Core.Api.Tests
+{
+    [TestClass]
+    public class SwaggerTest
+    {
+        private string _contentRoot = string.Empty;
+
+        [TestInitialize]
+        public void CreateContentRoot()
+        {
+            _contentRoot = Path.Combine(Path.GetTempPath(), "kitpymes-api-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(_contentRoot);
+        }
+
+        [TestCleanup]
+        public void DeleteContentRoot() => Directory.Delete(_contentRoot, true);
+
+        [TestMethod]
+        public async Task SwaggerJson_Passing_Enabled_Returns_DocumentWithInfoAndSecurity()
+        {
+            using var document = await GetDocumentAsync(o => o
+                .WithEnabled()
+                .WithTitle("API de pruebas")
+                .WithDescription("Descripción")
+                .WithContact(new ContactSettings { Name = "Kitpymes", Email = "info@kitpymes.com" })
+                .WithLicense(new LicenseSettings { Name = "MIT" }));
+
+            var root = document.RootElement;
+            var info = root.GetProperty("info");
+            Assert.AreEqual("API de pruebas", info.GetProperty("title").GetString());
+            Assert.AreEqual("Descripción", info.GetProperty("description").GetString());
+            Assert.AreEqual("1.0", info.GetProperty("version").GetString());
+            Assert.AreEqual("Kitpymes", info.GetProperty("contact").GetProperty("name").GetString());
+            Assert.AreEqual("MIT", info.GetProperty("license").GetProperty("name").GetString());
+
+            var scheme = root.GetProperty("components").GetProperty("securitySchemes").GetProperty("Bearer");
+            Assert.AreEqual("Authorization", scheme.GetProperty("name").GetString());
+            Assert.AreEqual("header", scheme.GetProperty("in").GetString());
+            Assert.AreEqual("http", scheme.GetProperty("type").GetString());
+        }
+
+        [TestMethod]
+        public async Task SwaggerJson_Passing_Actions_Returns_500EverywhereAnd401OnlyWithAuthorize()
+        {
+            using var document = await GetDocumentAsync(o => o.WithEnabled());
+
+            var paths = document.RootElement.GetProperty("paths");
+            var publicResponses = paths.GetProperty("/api/values").GetProperty("get").GetProperty("responses");
+            var privateResponses = paths.GetProperty("/api/values/private").GetProperty("get").GetProperty("responses");
+
+            Assert.IsTrue(publicResponses.TryGetProperty("500", out _));
+            Assert.IsFalse(publicResponses.TryGetProperty("401", out _));
+            Assert.IsTrue(privateResponses.TryGetProperty("500", out _));
+            Assert.IsTrue(privateResponses.TryGetProperty("401", out _));
+        }
+
+        [TestMethod]
+        public async Task SwaggerJson_Passing_Authorize_Returns_SecurityRequirementOnlyOnThatAction()
+        {
+            using var document = await GetDocumentAsync(o => o.WithEnabled());
+
+            var paths = document.RootElement.GetProperty("paths");
+            var publicAction = paths.GetProperty("/api/values").GetProperty("get");
+            var privateAction = paths.GetProperty("/api/values/private").GetProperty("get");
+
+            Assert.IsFalse(publicAction.TryGetProperty("security", out _));
+            Assert.IsTrue(privateAction.GetProperty("security").EnumerateArray().Single().TryGetProperty("Bearer", out _));
+        }
+
+        [TestMethod]
+        public async Task SwaggerJson_Passing_Enabled_Returns_YamlCopyInContentRoot()
+        {
+            using var document = await GetDocumentAsync(o => o.WithEnabled());
+
+            var yaml = Path.Combine(_contentRoot, "swagger.yaml");
+            Assert.IsTrue(File.Exists(yaml));
+            StringAssert.Contains(await File.ReadAllTextAsync(yaml), "/api/values");
+        }
+
+        [TestMethod]
+        public async Task SwaggerUi_Passing_Enabled_Returns_Page()
+        {
+            await using var app = await StartAsync(o => o.WithEnabled());
+            using var client = app.Client();
+
+            using var response = await client.GetAsync(new Uri("/swagger/index.html", UriKind.Relative));
+
+            Assert.AreEqual(200, (int)response.StatusCode);
+        }
+
+        [TestMethod]
+        public async Task SwaggerJson_Passing_Disabled_Returns_NotFoundAndNoGenerator()
+        {
+            await using var app = await StartAsync(o => o.WithEnabled(false), useSwagger: false);
+            using var client = app.Client();
+
+            using var response = await client.GetAsync(new Uri("/swagger/v1/swagger.json", UriKind.Relative));
+
+            Assert.AreEqual(404, (int)response.StatusCode);
+            Assert.IsNull(app.Services.GetService<ISwaggerProvider>());
+        }
+
+        private async Task<JsonDocument> GetDocumentAsync(Action<SwaggerOptions> options)
+        {
+            await using var app = await StartAsync(options);
+            using var client = app.Client();
+
+            var json = await client.GetStringAsync(new Uri("/swagger/v1/swagger.json", UriKind.Relative));
+
+            return JsonDocument.Parse(json);
+        }
+
+        private Task<TestApp> StartAsync(Action<SwaggerOptions> options, bool useSwagger = true)
+            => TestApp.StartAsync(
+                s => s.LoadApiVersioning(o => o.WithEnabled()).LoadSwagger(options),
+                a => a.LoadApiVersioning(true).LoadSwagger(useSwagger),
+                _contentRoot);
+    }
+}

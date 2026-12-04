@@ -54,6 +54,8 @@ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Tests.Api.ApiVersioning", "
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Tests.Api.Spa.Angular", "tests\Tests.Api.Spa.Angular\Tests.Api.Spa.Angular.csproj", "{E7EF1B14-B8E9-4F11-BF01-7477DA7B8FDC}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kitpymes.Core.Api.Tests", "Kitpymes.Core.Api.Tests\Kitpymes.Core.Api.Tests.csproj", "{B3FED439-D24E-41F9-9416-3E120827F960}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -80,6 +82,10 @@ Global
 		{E7EF1B14-B8E9-4F11-BF01-7477DA7B8FDC}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{E7EF1B14-B8E9-4F11-BF01-7477DA7B8FDC}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{E7EF1B14-B8E9-4F11-BF01-7477DA7B8FDC}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B3FED439-D24E-41F9-9416-3E120827F960}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B3FED439-D24E-41F9-9416-3E120827F960}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B3FED439-D24E-41F9-9416-3E120827F960}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B3FED439-D24E-41F9-9416-3E120827F960}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
