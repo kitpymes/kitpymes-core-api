@@ -46,10 +46,23 @@ namespace Kitpymes.Core.Api.Tests
             Assert.AreEqual("Kitpymes", info.GetProperty("contact").GetProperty("name").GetString());
             Assert.AreEqual("MIT", info.GetProperty("license").GetProperty("name").GetString());
 
+            // Por defecto, HTTP con el esquema Bearer (en OpenAPI, name e in sólo existen con apiKey).
             var scheme = root.GetProperty("components").GetProperty("securitySchemes").GetProperty("Bearer");
+            Assert.AreEqual("http", scheme.GetProperty("type").GetString());
+            Assert.AreEqual("bearer", scheme.GetProperty("scheme").GetString()!.ToLowerInvariant());
+        }
+
+        [TestMethod]
+        public async Task SwaggerJson_Passing_ApiKeySecurity_Returns_SchemeWithNameAndLocation()
+        {
+            using var document = await GetDocumentAsync(o => o
+                .WithEnabled()
+                .WithSecurity(new SwaggerSecuritySettings { SecurityType = (int)Microsoft.OpenApi.Models.SecuritySchemeType.ApiKey }));
+
+            var scheme = document.RootElement.GetProperty("components").GetProperty("securitySchemes").GetProperty("Bearer");
+            Assert.AreEqual("apiKey", scheme.GetProperty("type").GetString());
             Assert.AreEqual("Authorization", scheme.GetProperty("name").GetString());
             Assert.AreEqual("header", scheme.GetProperty("in").GetString());
-            Assert.AreEqual("http", scheme.GetProperty("type").GetString());
         }
 
         [TestMethod]
