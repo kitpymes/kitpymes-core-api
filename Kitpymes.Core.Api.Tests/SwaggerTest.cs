@@ -115,7 +115,7 @@ namespace Kitpymes.Core.Api.Tests
         }
 
         [TestMethod]
-        public async Task SwaggerJson_Passing_Disabled_Returns_NotFoundAndNoGenerator()
+        public async Task SwaggerJson_Passing_DisabledInServicesAndApp_Returns_NotFoundAndNoGenerator()
         {
             await using var app = await StartAsync(o => o.WithEnabled(false), useSwagger: false);
             using var client = app.Client();

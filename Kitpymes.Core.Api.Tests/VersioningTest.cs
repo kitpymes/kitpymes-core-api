@@ -131,7 +131,7 @@ namespace Kitpymes.Core.Api.Tests
         {
             var configuration = new ConfigurationBuilder().Build();
 
-            Assert.Throws<Exception>(() => new ServiceCollection().LoadApiVersioning(configuration));
+            Assert.ThrowsExactly<Kitpymes.Core.Shared.Util.SharedException>(() => new ServiceCollection().LoadApiVersioning(configuration));
         }
 
         [TestMethod]
