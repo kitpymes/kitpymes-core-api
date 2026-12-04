@@ -9,6 +9,7 @@ using Kitpymes.Core.Api.Versioning;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Swashbuckle.AspNetCore.Swagger;
+using SwaggerOptions = Kitpymes.Core.Api.Swagger.Settings.SwaggerOptions;
 
 namespace Kitpymes.Core.Api.Tests
 {
