@@ -1,0 +1,120 @@
+using System;
+using System.Collections.Generic;
+using System.Net.Http;
+using System.Threading.Tasks;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+// La sesión de Api guarda su estado en estáticos (ApiSession): los tests no pueden ir en paralelo.
+[assembly: DoNotParallelize]
+
+namespace Kitpymes.Core.Api.Tests
+{
+    /// <summary>Una aplicación en memoria (TestServer) con los controladores de este ensamblado.</summary>
+    internal sealed class TestApp : IAsyncDisposable
+    {
+        private readonly IHost _host;
+
+        private TestApp(IHost host) => _host = host;
+
+        public IServiceProvider Services => _host.Services;
+
+        public static async Task<TestApp> StartAsync(
+            Action<IServiceCollection> services,
+            Action<IApplicationBuilder>? beforeRouting = null,
+            string? contentRoot = null)
+        {
+            var host = new HostBuilder()
+                .ConfigureWebHost(web =>
+                {
+                    web.UseTestServer();
+
+                    if (contentRoot is not null)
+                    {
+                        web.UseContentRoot(contentRoot);
+                    }
+
+                    web.ConfigureServices(s =>
+                    {
+                        s.AddControllers().AddApplicationPart(typeof(TestApp).Assembly);
+                        services(s);
+                    });
+
+                    web.Configure(app =>
+                    {
+                        beforeRouting?.Invoke(app);
+                        app.UseRouting();
+                        app.UseEndpoints(e => e.MapControllers());
+                    });
+                })
+                .Build();
+
+            await host.StartAsync();
+
+            return new TestApp(host);
+        }
+
+        public HttpClient Client(string? baseAddress = null)
+        {
+            var client = _host.GetTestClient();
+
+            if (baseAddress is not null)
+            {
+                client.BaseAddress = new Uri(baseAddress);
+            }
+
+            return client;
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await _host.StopAsync();
+            _host.Dispose();
+        }
+    }
+
+    [ApiController]
+    [ApiVersion("1.0")]
+    [Route("api/values")]
+    public sealed class ValuesV1Controller : ControllerBase
+    {
+        /// <summary>Valores de la versión 1.</summary>
+        [HttpGet]
+        public string Get() => "v1";
+
+        /// <summary>Sólo con sesión.</summary>
+        [Authorize]
+        [HttpGet("private")]
+        public string GetPrivate() => "privado";
+    }
+
+    [ApiController]
+    [ApiVersion("2.0")]
+    [Route("api/values")]
+    public sealed class ValuesV2Controller : ControllerBase
+    {
+        [HttpGet]
+        public string Get() => "v2";
+    }
+
+    /// <summary>Devuelve lo que la sesión de Api ha cargado en esta petición.</summary>
+    [ApiController]
+    [ApiVersionNeutral]
+    [Route("session")]
+    public sealed class SessionController : ControllerBase
+    {
+        [HttpGet]
+        public IDictionary<string, string?> Get() => new Dictionary<string, string?>
+        {
+            ["authenticated"] = ApiSession.ApiSession.IsAutenticated.ToString(),
+            ["email"] = ApiSession.ApiSession.User?.Email,
+            ["tenant"] = ApiSession.ApiSession.Tenant?.Name,
+        };
+    }
+}
