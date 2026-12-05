@@ -107,6 +107,18 @@ namespace Kitpymes.Core.Api.Tests
         }
 
         [TestMethod]
+        public async Task SwaggerJson_Passing_TextWithVersionAndRef_Returns_YamlOpenApiWithTextIntact()
+        {
+            const string description = "Compatible con OAuth 2.0; ver ref: RFC 6750";
+            using var document = await GetDocumentAsync(o => o.WithEnabled().WithDescription(description));
+
+            var yaml = await File.ReadAllTextAsync(Path.Combine(_contentRoot, "swagger.yaml"));
+
+            StringAssert.Contains(yaml, description, "El yaml cambia el texto de la descripción: " + yaml);
+            StringAssert.StartsWith(yaml, "openapi: 3.0", "El yaml no es un documento OpenAPI: " + yaml);
+        }
+
+        [TestMethod]
         public async Task SwaggerUi_Passing_Enabled_Returns_Page()
         {
             await using var app = await StartAsync(o => o.WithEnabled());
