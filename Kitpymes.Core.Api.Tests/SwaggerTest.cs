@@ -90,7 +90,10 @@ namespace Kitpymes.Core.Api.Tests
             var privateAction = paths.GetProperty("/api/values/private").GetProperty("get");
 
             Assert.IsFalse(publicAction.TryGetProperty("security", out _));
-            Assert.IsTrue(privateAction.GetProperty("security").EnumerateArray().Single().TryGetProperty("Bearer", out _));
+            Assert.IsTrue(privateAction.GetProperty("security").EnumerateArray().Single().TryGetProperty("Bearer", out var scopes));
+
+            // [Authorize] sin política: ningún scope (antes, [null]).
+            Assert.AreEqual(0, scopes.GetArrayLength(), scopes.ToString());
         }
 
         [TestMethod]
