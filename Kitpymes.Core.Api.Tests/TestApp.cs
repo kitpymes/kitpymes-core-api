@@ -106,6 +106,20 @@ namespace Kitpymes.Core.Api.Tests
         public string Get() => "v2";
     }
 
+    /// <summary>Para parar una petición a mitad y meter otra mientras tanto.</summary>
+    internal static class SessionGate
+    {
+        public static TaskCompletionSource Entered { get; private set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public static TaskCompletionSource Release { get; private set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public static void Reset()
+        {
+            Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            Release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+    }
+
     /// <summary>Devuelve lo que la sesión de Api ha cargado en esta petición.</summary>
     [ApiController]
     [ApiVersionNeutral]
@@ -119,5 +133,14 @@ namespace Kitpymes.Core.Api.Tests
             ["email"] = ApiSession.ApiSession.User?.Email,
             ["tenant"] = ApiSession.ApiSession.Tenant?.Name,
         };
+
+        /// <summary>Lo mismo, pero espera a que el test la suelte: entretanto llega otra petición.</summary>
+        [HttpGet("wait")]
+        public async Task<IDictionary<string, string?>> GetAfterWait()
+        {
+            SessionGate.Entered.TrySetResult();
+            await SessionGate.Release.Task.ConfigureAwait(false);
+            return Get();
+        }
     }
 }
