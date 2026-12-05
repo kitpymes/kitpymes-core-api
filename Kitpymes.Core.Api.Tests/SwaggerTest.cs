@@ -126,6 +126,19 @@ namespace Kitpymes.Core.Api.Tests
             Assert.IsNull(app.Services.GetService<ISwaggerProvider>());
         }
 
+        [TestMethod]
+        public async Task SwaggerJson_Passing_CustomScheme_Returns_RequirementReferencingThatScheme()
+        {
+            using var document = await GetDocumentAsync(o => o
+                .WithEnabled()
+                .WithSecurity(new SwaggerSecuritySettings { Scheme = "Propio" }));
+
+            var root = document.RootElement;
+            var requirement = root.GetProperty("paths").GetProperty("/api/values/private").GetProperty("get").GetProperty("security").EnumerateArray().Single();
+            Assert.IsTrue(requirement.TryGetProperty("Propio", out _), "El requisito de seguridad apunta a un esquema que no existe: " + requirement);
+            Assert.IsTrue(root.GetProperty("components").GetProperty("securitySchemes").TryGetProperty("Propio", out _));
+        }
+
         private async Task<JsonDocument> GetDocumentAsync(Action<SwaggerOptions> options)
         {
             await using var app = await StartAsync(options);
