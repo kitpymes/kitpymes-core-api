@@ -15,6 +15,8 @@ using Kitpymes.Core.Api.Swagger.Settings;
 using Kitpymes.Core.Shared.Extensions;
 using Microsoft.AspNetCore.Mvc.ApiExplorer;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 using Microsoft.OpenApi.Models;
 using Swashbuckle.AspNetCore.SwaggerGen;
 
@@ -51,6 +53,10 @@ public static class SwaggerServiceCollectionExtensions
     {
         if (settings?.Enabled == true)
         {
+            // AuthorizationBearerFilter lee los ajustes de IOptions<SwaggerSettings>: sin esto, recibía los de por
+            // defecto y el requisito de seguridad apuntaba a "Bearer" aunque el esquema configurado fuera otro.
+            services.Replace(ServiceDescriptor.Singleton<IOptions<SwaggerSettings>>(Options.Create(settings)));
+
             services
                .AddSwaggerGen(setupAction =>
                {
