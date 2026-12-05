@@ -74,8 +74,13 @@ namespace Kitpymes.Core.Api.Tests
 
             Assert.AreEqual("True", session.GetProperty("authenticated").GetString());
             Assert.AreEqual("ana@kitpymes.com", session.GetProperty("email").GetString());
-            Assert.IsFalse(string.IsNullOrEmpty(ApiSession.ApiSession.Key));
+            Assert.IsFalse(string.IsNullOrEmpty(session.GetProperty("key").GetString()));
             Assert.IsFalse(ApiSession.ApiSession.IsDevelopment);
+
+            // La sesión era de la petición: fuera de ella no queda nada.
+            Assert.IsNull(ApiSession.ApiSession.Key);
+            Assert.IsNull(ApiSession.ApiSession.User);
+            Assert.IsFalse(ApiSession.ApiSession.IsAutenticated);
         }
 
         [TestMethod]
