@@ -110,9 +110,22 @@ namespace Kitpymes.Core.Api.Tests
         public async Task SwaggerJson_Passing_TextWithVersionAndRef_Returns_YamlOpenApiWithTextIntact()
         {
             const string description = "Compatible con OAuth 2.0; ver ref: RFC 6750";
-            using var document = await GetDocumentAsync(o => o.WithEnabled().WithDescription(description));
+            var errors = new StringWriter();
+            var previous = Console.Error;
+            Console.SetError(errors);
+            try
+            {
+                using var document = await GetDocumentAsync(o => o.WithEnabled().WithDescription(description));
+            }
+            finally
+            {
+                Console.SetError(previous);
+            }
 
-            var yaml = await File.ReadAllTextAsync(Path.Combine(_contentRoot, "swagger.yaml"));
+            var path = Path.Combine(_contentRoot, "swagger.yaml");
+            Assert.IsTrue(File.Exists(path), "No se ha escrito swagger.yaml: " + errors);
+            Assert.AreEqual(string.Empty, errors.ToString());
+            var yaml = await File.ReadAllTextAsync(path);
 
             StringAssert.Contains(yaml, description, "El yaml cambia el texto de la descripción: " + yaml);
             StringAssert.StartsWith(yaml, "openapi: 3.0", "El yaml no es un documento OpenAPI: " + yaml);
@@ -141,6 +154,38 @@ namespace Kitpymes.Core.Api.Tests
             using var response = await client.GetAsync(new Uri("/swagger/index.html", UriKind.Relative));
 
             Assert.AreEqual(200, (int)response.StatusCode);
+        }
+
+        [TestMethod]
+        public async Task SwaggerUi_Passing_TwoVersions_Returns_OneEndpointPerVersion()
+        {
+            await using var app = await StartAsync(o => o.WithEnabled());
+            using var client = app.Client();
+
+            var page = await client.GetStringAsync(new Uri("/swagger/index.html", UriKind.Relative));
+            using var initializer = await client.GetAsync(new Uri("/swagger/swagger-initializer.js", UriKind.Relative));
+            if (initializer.IsSuccessStatusCode)
+            {
+                page += await initializer.Content.ReadAsStringAsync();
+            }
+
+            StringAssert.Contains(page, "/swagger/v1/swagger.json");
+            StringAssert.Contains(page, "/swagger/v2/swagger.json");
+            StringAssert.Contains(page, "V2");
+        }
+
+        [TestMethod]
+        public async Task LoadSwaggerApp_Passing_EnabledWithoutVersioning_Throws()
+        {
+            var exception = await Assert.ThrowsAsync<Exception>(() => TestApp.StartAsync(_ => { }, a => a.LoadSwagger(true), _contentRoot));
+
+            var chain = exception;
+            while (chain is not null and not Kitpymes.Core.Shared.Util.SharedException)
+            {
+                chain = chain.InnerException;
+            }
+
+            Assert.IsNotNull(chain, "Sin el versionado, LoadSwagger(true) tiene que fallar por su comprobación: " + exception);
         }
 
         [TestMethod]
