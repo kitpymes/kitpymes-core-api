@@ -119,6 +119,20 @@ namespace Kitpymes.Core.Api.Tests
         }
 
         [TestMethod]
+        public async Task SwaggerJson_Passing_TwoVersions_Returns_EachDocumentWithItsVersion()
+        {
+            await using var app = await StartAsync(o => o.WithEnabled().WithTitle("API"));
+            using var client = app.Client();
+
+            using var v1 = JsonDocument.Parse(await client.GetStringAsync(new Uri("/swagger/v1/swagger.json", UriKind.Relative)));
+            using var v2 = JsonDocument.Parse(await client.GetStringAsync(new Uri("/swagger/v2/swagger.json", UriKind.Relative)));
+
+            Assert.AreEqual("2.0", v2.RootElement.GetProperty("info").GetProperty("version").GetString(), "El documento de la v2 sale con la versión de la v1.");
+            Assert.AreEqual("1.0", v1.RootElement.GetProperty("info").GetProperty("version").GetString());
+            Assert.AreEqual("API", v2.RootElement.GetProperty("info").GetProperty("title").GetString());
+        }
+
+        [TestMethod]
         public async Task SwaggerUi_Passing_Enabled_Returns_Page()
         {
             await using var app = await StartAsync(o => o.WithEnabled());
