@@ -138,39 +138,35 @@ public static class SwaggerServiceCollectionExtensions
 
     private static void AddSwaggerDocs(SwaggerGenOptions setupAction, SwaggerSettings settings, IApiVersionDescriptionProvider apiVersionDescriptionProvider)
     {
-        var info = new OpenApiInfo()
-        {
-            Title = settings.Title,
-
-            Version = settings.Version,
-
-            Description = settings.Description,
-
-            TermsOfService = settings.TermsOfServicePath?.ToUri(),
-
-            Contact = new OpenApiContact
-            {
-                Email = settings.Contact.Email,
-
-                Name = settings.Contact.Name,
-
-                Url = settings.Contact.Path?.ToUri(),
-            },
-
-            License = new OpenApiLicense
-            {
-                Name = settings.License.Name,
-
-                Url = settings.License.Path?.ToUri(),
-            },
-        };
-
         foreach (var apiVersionDescription in apiVersionDescriptionProvider.ApiVersionDescriptions)
         {
-            if (string.IsNullOrWhiteSpace(info.Version))
+            // Uno por versión: compartido, la primera fijaba Version para todas y el aviso de obsoleta se acumulaba.
+            var info = new OpenApiInfo()
             {
-                info.Version = apiVersionDescription.ApiVersion.ToString();
-            }
+                Title = settings.Title,
+
+                Version = string.IsNullOrWhiteSpace(settings.Version) ? apiVersionDescription.ApiVersion.ToString() : settings.Version,
+
+                Description = settings.Description,
+
+                TermsOfService = settings.TermsOfServicePath?.ToUri(),
+
+                Contact = new OpenApiContact
+                {
+                    Email = settings.Contact.Email,
+
+                    Name = settings.Contact.Name,
+
+                    Url = settings.Contact.Path?.ToUri(),
+                },
+
+                License = new OpenApiLicense
+                {
+                    Name = settings.License.Name,
+
+                    Url = settings.License.Path?.ToUri(),
+                },
+            };
 
             if (apiVersionDescription.IsDeprecated)
             {
