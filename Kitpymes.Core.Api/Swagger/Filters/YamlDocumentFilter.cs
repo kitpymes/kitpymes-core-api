@@ -8,18 +8,15 @@
 namespace Kitpymes.Core.Api.Swagger.Filters;
 
 using System;
-using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.OpenApi;
+using Microsoft.OpenApi.Extensions;
 using Microsoft.OpenApi.Models;
 using Swashbuckle.AspNetCore.SwaggerGen;
-using YamlDotNet.Serialization;
-using YamlDotNet.Serialization.NamingConventions;
-using YamlDotNet.Serialization.TypeInspectors;
 
 /// <summary>
-/// Filtro para la documentación Yaml.
+/// Filtro para la documentación Yaml: deja una copia del documento en <c>swagger.yaml</c>, en la raíz del contenido.
 /// </summary>
 /// <remarks>
 /// Inicializa una nueva instancia de la clase <see cref="YamlDocumentFilter"/>.
@@ -35,47 +32,31 @@ public sealed class YamlDocumentFilter(IWebHostEnvironment hostingEnvironment)
     {
         try
         {
-            var builder = new SerializerBuilder();
-
-            builder.WithNamingConvention(CamelCaseNamingConvention.Instance);
-
-            builder.WithTypeInspector(innerInspector => new PropertiesIgnoreTypeInspector(innerInspector));
-
-            var serializer = builder.Build();
-
-            using var writer = new StringWriter();
-
-            serializer.Serialize(writer, swaggerDoc);
+            // El escritor de OpenAPI da un documento válido: con "openapi", "$ref" y los textos tal cual.
+            var yaml = swaggerDoc.SerializeAsYaml(OpenApiSpecVersion.OpenApi3_0);
 
             var file = Path.Combine(HostingEnvironment.ContentRootPath, "swagger.yaml");
 
-            using var stream = new StreamWriter(file);
+            // Se escribe en otro fichero y se cambia de nombre: dos peticiones a la vez no dejan un fichero a medias.
+            var temporary = $"{file}.{Guid.NewGuid():N}.tmp";
 
-            var result = writer.ToString();
+            try
+            {
+                File.WriteAllText(temporary, yaml);
 
-            stream
-                .WriteLine(result
-                    .Replace("2.0", "\"2.0\"", StringComparison.OrdinalIgnoreCase)
-                    .Replace("ref:", "$ref:", StringComparison.OrdinalIgnoreCase));
+                File.Move(temporary, file, true);
+            }
+            finally
+            {
+                File.Delete(temporary);
+            }
         }
+#pragma warning disable CA1031 // La copia en yaml no debe tumbar la petición de Swagger (p. ej., sin permiso de escritura).
         catch (Exception e)
+#pragma warning restore CA1031
         {
-            Console.WriteLine(e);
-        }
-    }
-
-    private sealed class PropertiesIgnoreTypeInspector : TypeInspectorSkeleton
-    {
-        private readonly ITypeInspector typeInspector;
-
-        public PropertiesIgnoreTypeInspector(ITypeInspector typeInspector)
-        {
-            this.typeInspector = typeInspector;
-        }
-
-        public override IEnumerable<IPropertyDescriptor> GetProperties(Type type, object? container)
-        {
-            return typeInspector.GetProperties(type, container).Where(p => p.Name != "extensions" && p.Name != "operation-id");
+            // Sólo el tipo: el mensaje de una excepción de E/S lleva rutas del servidor.
+            Console.Error.WriteLine($"No se ha podido escribir swagger.yaml: {e.GetType().FullName}");
         }
     }
 }
