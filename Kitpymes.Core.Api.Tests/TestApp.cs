@@ -132,6 +132,7 @@ namespace Kitpymes.Core.Api.Tests
             ["authenticated"] = ApiSession.ApiSession.IsAutenticated.ToString(),
             ["email"] = ApiSession.ApiSession.User?.Email,
             ["tenant"] = ApiSession.ApiSession.Tenant?.Name,
+            ["key"] = ApiSession.ApiSession.Key,
         };
 
         /// <summary>Lo mismo, pero espera a que el test la suelte: entretanto llega otra petición.</summary>

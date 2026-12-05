@@ -42,6 +42,9 @@ public class SessionMiddleware(RequestDelegate requestDelegate)
     /// <returns>Task.</returns>
     public async Task InvokeAsync(HttpContext httpContext)
     {
+        // La sesión es de esta petición: nada de lo que cargue aquí lo ve otra, ni ésta ve lo de otra.
+        ApiSession.BeginRequest();
+
         var settings = (SessionSettings)httpContext.RequestServices.ToRequiredService(typeof(SessionSettings));
 
         ApiSession.IsDevelopment = httpContext.RequestServices.ToIsDevelopment();
@@ -52,16 +55,14 @@ public class SessionMiddleware(RequestDelegate requestDelegate)
 
             var subdomain = httpContext.Request.ToSubdomain();
 
-            if (!subdomain.ToIsNullOrEmpty() && (ApiSession.Tenant.ToIsNullOrEmpty() || ApiSession.Tenant.Subdomain.ToIsNotEqual(subdomain)))
+            if (!subdomain.ToIsNullOrEmpty())
             {
-                ApiSession.Key = null;
-                ApiSession.IsAutenticated = false;
                 ApiSession.Tenant = settings.Tenants?.FirstOrDefault(x => x.IsActive && x.Subdomain?.ToLower() == subdomain);
             }
         }
 
-        if (!ApiSession.IsAutenticated && (httpContext.Request.ToHeader("Authorization")?
-                .Any(x => x?.StartsWith("Bearer ", StringComparison.InvariantCultureIgnoreCase) ?? false) ?? false))
+        if (httpContext.Request.ToHeader("Authorization")?
+                .Any(x => x?.StartsWith("Bearer ", StringComparison.InvariantCultureIgnoreCase) ?? false) ?? false)
         {
             ApiSession.Key = Guid.NewGuid().ToSecuencial().ToString();
             ApiSession.IsAutenticated = true;
