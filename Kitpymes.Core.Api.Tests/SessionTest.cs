@@ -160,9 +160,18 @@ namespace Kitpymes.Core.Api.Tests
 
             // La de Acme se para a mitad; mientras, entra y termina la de Beta; después sigue la de Acme.
             var waiting = GetSessionAsync(acmeClient, bearer: true, email: "ana@kitpymes.com", path: "/session/wait");
-            await SessionGate.Entered.Task.WaitAsync(TimeSpan.FromSeconds(30));
-            var other = await GetSessionAsync(betaClient, bearer: true, email: "beto@kitpymes.com");
-            SessionGate.Release.TrySetResult();
+            JsonElement other;
+            try
+            {
+                await SessionGate.Entered.Task.WaitAsync(TimeSpan.FromSeconds(30));
+                other = await GetSessionAsync(betaClient, bearer: true, email: "beto@kitpymes.com");
+            }
+            finally
+            {
+                // Pase lo que pase, la de Acme no se queda esperando al parar el host.
+                SessionGate.Release.TrySetResult();
+            }
+
             var session = await waiting;
 
             Assert.AreEqual("Acme", session.GetProperty("tenant").GetString(), "Una petición ve el inquilino de otra que llegó a la vez.");
