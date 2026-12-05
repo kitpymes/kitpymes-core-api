@@ -42,7 +42,14 @@ public class AuthorizationBearerFilter(IServiceProvider serviceProvider)
         {
             var settings = (ServiceProvider?.GetService(typeof(IOptions<SwaggerSettings>)) as IOptions<SwaggerSettings>)?.Value;
 
-            var policies = authorizeAttributes.Select(attr => attr.Policy).Distinct().ToList();
+            // Un [Authorize] sin política no aporta ninguna: antes entraba como un null en la lista, que el JSON escribía
+            // como [null] y con el que el escritor YAML de OpenAPI lanzaba ArgumentNullException.
+            var policies = authorizeAttributes
+                .Select(attr => attr.Policy)
+                .Where(policy => !string.IsNullOrWhiteSpace(policy))
+                .Select(policy => policy!)
+                .Distinct()
+                .ToList();
 
             if (!operation.ToIsNullOrEmpty() && !settings.ToIsNullOrEmpty())
             {
