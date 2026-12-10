@@ -3,6 +3,7 @@ using System.Linq;
 using System.Net.Http;
 using System.Security.Claims;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using Kitpymes.Core.Api.ApiSession;
 using Kitpymes.Core.Api.ApiSession.Settings;
@@ -19,10 +20,15 @@ namespace Kitpymes.Core.Api.Tests
     {
         [TestInitialize]
         [TestCleanup]
-        public void ClearSession() => ApiSession.ApiSession.Clear();
+        public void ClearSession()
+        {
+            ApiSession.ApiSession.Clear();
+            ApiSession.ApiSession.IsDevelopment = false;
+            ApiSession.ApiSession.IsMultitenancy = false;
+        }
 
         [TestMethod]
-        public void Clear_Passing_Session_Returns_EverythingReset()
+        public void Clear_Passing_Session_Returns_OnlyRequestValuesReset()
         {
             ApiSession.ApiSession.Key = "clave";
             ApiSession.ApiSession.IsDevelopment = true;
@@ -33,12 +39,86 @@ namespace Kitpymes.Core.Api.Tests
 
             ApiSession.ApiSession.Clear();
 
+            Assert.IsTrue(ApiSession.ApiSession.IsDevelopment, "Clear apaga IsDevelopment, que es de la aplicación.");
+            Assert.IsTrue(ApiSession.ApiSession.IsMultitenancy, "Clear apaga IsMultitenancy, que es de la aplicación.");
             Assert.IsNull(ApiSession.ApiSession.Key);
-            Assert.IsFalse(ApiSession.ApiSession.IsDevelopment);
             Assert.IsFalse(ApiSession.ApiSession.IsAutenticated);
-            Assert.IsFalse(ApiSession.ApiSession.IsMultitenancy);
             Assert.IsNull(ApiSession.ApiSession.User);
             Assert.IsNull(ApiSession.ApiSession.Tenant);
+        }
+
+        [TestMethod]
+        public async Task OutsideRequest_Passing_TwoAsyncFlows_Returns_OwnSessionEach()
+        {
+            var firstWrote = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var secondWrote = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            Task<string?> first;
+            Task<string?> second;
+
+            // Dos trabajos de fondo que no salen de ninguna sesión (como dos servicios que arrancan con el host).
+            using (ExecutionContext.SuppressFlow())
+            {
+                first = Task.Run(async () =>
+                {
+                    ApiSession.ApiSession.User = new UserSession { Email = "ana@kitpymes.com" };
+                    firstWrote.SetResult();
+                    await secondWrote.Task.ConfigureAwait(false);
+                    return ApiSession.ApiSession.User?.Email;
+                });
+
+                second = Task.Run(async () =>
+                {
+                    await firstWrote.Task.ConfigureAwait(false);
+                    var seen = ApiSession.ApiSession.User?.Email;
+                    ApiSession.ApiSession.User = new UserSession { Email = "beto@kitpymes.com" };
+                    secondWrote.SetResult();
+                    return seen;
+                });
+            }
+
+            var seenBySecond = await second.WaitAsync(TimeSpan.FromSeconds(30));
+            var seenByFirst = await first.WaitAsync(TimeSpan.FromSeconds(30));
+
+            Assert.IsNull(seenBySecond, "Un trabajo de fondo ve el usuario de otro.");
+            Assert.AreEqual("ana@kitpymes.com", seenByFirst, "Otro trabajo de fondo pisa el usuario de éste.");
+        }
+
+        [TestMethod]
+        public async Task Request_Passing_MiddlewareBeforeLoadSession_Returns_OwnSessionKeptAndNotShared()
+        {
+            await using var app = await TestApp.StartAsync(
+                s => s.LoadSession(o => o.WithEnabled()),
+                a =>
+                {
+                    // Un middleware anterior a LoadSession que lee y escribe la sesión.
+                    a.Use(async (context, next) =>
+                    {
+                        context.Response.Headers["X-Seen-Before"] = ApiSession.ApiSession.User?.Email ?? string.Empty;
+
+                        var email = context.Request.Headers["X-Before-Email"].ToString();
+                        if (!string.IsNullOrEmpty(email))
+                        {
+                            ApiSession.ApiSession.User = new UserSession { Email = email };
+                        }
+
+                        await next(context);
+                    });
+                    a.LoadSession();
+                });
+            using var client = app.Client();
+
+            using var first = new HttpRequestMessage(HttpMethod.Get, "/session");
+            first.Headers.Add("X-Before-Email", "ana@kitpymes.com");
+            using var firstResponse = await client.SendAsync(first);
+            firstResponse.EnsureSuccessStatusCode();
+            using var firstBody = JsonDocument.Parse(await firstResponse.Content.ReadAsStringAsync());
+
+            using var second = new HttpRequestMessage(HttpMethod.Get, "/session");
+            using var secondResponse = await client.SendAsync(second);
+            secondResponse.EnsureSuccessStatusCode();
+
+            Assert.AreEqual("ana@kitpymes.com", firstBody.RootElement.GetProperty("email").GetString(), "LoadSession borra lo que escribió un middleware anterior en la misma petición.");
+            Assert.AreEqual(string.Empty, secondResponse.Headers.GetValues("X-Seen-Before").Single(), "Un middleware anterior a LoadSession ve el usuario de la petición anterior.");
         }
 
         [TestMethod]
