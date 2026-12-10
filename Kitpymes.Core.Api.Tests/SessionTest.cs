@@ -446,6 +446,23 @@ namespace Kitpymes.Core.Api.Tests
             Assert.IsFalse(secondSession.IsAuthenticated);
         }
 
+        [TestMethod]
+        public async Task OutsideRequest_Passing_ScopeCreatedByWorkLaunchedFromEndedRequest_Returns_EmptySession()
+        {
+            SessionGate.Reset();
+            await using var app = await StartAsync(o => o.WithEnabled());
+            using var client = app.Client();
+
+            var session = await GetSessionAsync(client, bearer: true, email: "ana@kitpymes.com", path: "/session/launch");
+            Assert.AreEqual("ana@kitpymes.com", session.GetProperty("email").GetString());
+
+            // La petición ya ha terminado: el trabajo que lanzó crea ahora un scope.
+            SessionGate.Release.TrySetResult();
+            var seen = await SessionController.Launched!.WaitAsync(TimeSpan.FromSeconds(30));
+
+            Assert.IsNull(seen, "Un scope creado después de la petición recibe la sesión de la petición.");
+        }
+
         private static Task<TestApp> StartAsync(Action<SessionOptions> options)
             => TestApp.StartAsync(
                 s => s.LoadSession(options),

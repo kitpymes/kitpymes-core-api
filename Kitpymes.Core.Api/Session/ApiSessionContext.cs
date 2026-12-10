@@ -46,4 +46,10 @@ internal static class ApiSessionContext
         state.IsRequest = true;
         CurrentState.Value = state;
     }
+
+    /// <summary>
+    /// Marca la sesión como de una petición que ya ha terminado.
+    /// </summary>
+    /// <param name="state">La sesión de la petición.</param>
+    public static void EndRequest(ApiSessionState state) => state.IsRequest = false;
 }

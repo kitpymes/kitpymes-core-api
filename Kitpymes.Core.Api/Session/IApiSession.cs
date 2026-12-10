@@ -15,7 +15,9 @@ namespace Kitpymes.Core.Api.ApiSession;
 /// de la petición, también desde un scope hijo (un <c>IServiceScopeFactory.CreateScope()</c> dentro de la petición), y la rellena
 /// el middleware de <c>LoadSession</c>. Fuera de una petición, cada scope tiene la suya, vacía: para un trabajo de fondo, crear un
 /// scope y escribir en ella.</para>
-/// <para>No se inyecta en un singleton: se quedaría con la sesión del momento en que se creó.</para>
+/// <para>No se inyecta en un singleton: se quedaría con la sesión del momento en que se creó. Un trabajo lanzado desde la
+/// petición (<c>Task.Run</c>, un <c>Timer</c>) que crea un scope mientras la petición sigue recibe la de la petición; cuando
+/// la petición ha terminado, la del scope.</para>
 /// <para>Sustituye a la clase estática <see cref="ApiSession"/>, que se elimina en la 3.0.0.</para>
 /// </remarks>
 public interface IApiSession

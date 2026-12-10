@@ -23,9 +23,19 @@ internal sealed class SessionStartupFilter : IStartupFilter
         // Un método asíncrono que espera al resto: la sesión llega a todo lo de después y al salir vuelve la que había.
         application.Use(async (httpContext, nextMiddleware) =>
         {
-            ApiSessionContext.BeginRequest(httpContext.RequestServices.GetRequiredService<ApiSessionState>());
+            var session = httpContext.RequestServices.GetRequiredService<ApiSessionState>();
+            ApiSessionContext.BeginRequest(session);
 
-            await nextMiddleware(httpContext).ConfigureAwait(false);
+            try
+            {
+                await nextMiddleware(httpContext).ConfigureAwait(false);
+            }
+            finally
+            {
+                // Lo que se lanzó desde la petición (Task.Run, un Timer) se queda con esta sesión; los scopes que cree
+                // después de que acabe la petición ya no la reciben como IApiSession.
+                ApiSessionContext.EndRequest(session);
+            }
         });
 
         next(application);
