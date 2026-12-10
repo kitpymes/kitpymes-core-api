@@ -1,3 +1,20 @@
+# v.2.2.0
+Versión menor: añade IApiSession, deja obsoleta la clase estática ApiSession (KPY0013) y arregla lo que la 2.1.1 dejaba común al proceso.
+- Nuevo IApiSession: la sesión de la petición, inyectada (scoped). Key, IsAuthenticated, User, Tenant, IsDevelopment e IsMultitenancy, sólo de lectura; la rellena el middleware de LoadSession. LoadSession(services) la registra cuando la sesión está habilitada.
+- Nuevo ApiSessionClaimTypes.User: el tipo de la claim del usuario (el mismo valor que ApiSession.UserClaimType).
+- ApiSession, obsoleta (aviso KPY0013, "Usa IApiSession; se elimina en la 3.0.0"). Sigue funcionando igual y ve la misma sesión que IApiSession dentro de la petición. Quien compile con los avisos como errores tiene que pasar a IApiSession o silenciar KPY0013.
+- Arreglos de la sesión (lo que la 2.1.1 dejaba común al proceso):
+  - La sesión de la petición se abre al principio de la tubería, antes de cualquier middleware de la aplicación (LoadSession(services) registra un IStartupFilter), y el middleware de LoadSession ya no la reinicia. Un middleware anterior a LoadSession (UseAuthentication, UseExceptionHandler...) ya no escribe en una sesión común al proceso: la petición siguiente no ve lo que escribió la anterior, y lo que escribe se queda para el resto de la petición.
+  - Fuera de una petición, cada flujo asíncrono tiene su sesión desde que escribe en ella, y la comparte con lo que arranca después desde él (AsyncLocal). Dos trabajos de fondo ya no se pisan el usuario.
+  - Clear() ya no pone IsDevelopment e IsMultitenancy a false para todo el proceso: sólo borra Key, IsAutenticated, User y Tenant de la sesión del flujo en curso.
+  - IsDevelopment e IsMultitenancy se fijan al arrancar (LoadSession de los servicios y de la aplicación), no en cada petición.
+CAMBIOS DE COMPORTAMIENTO, del propio arreglo:
+  - Lo que se escribe en ApiSession fuera de una petición, dentro de un método asíncrono que aún no tenía sesión, se pierde al salir de ese método (antes quedaba en la sesión común). Escribirlo en el flujo que lo va a leer.
+  - Lo que una aplicación escriba en ApiSession antes de arrancar el host (en Main) lo heredan los trabajos de fondo que arranquen después, pero no las peticiones.
+  - Si una aplicación cambiaba ApiSession.IsDevelopment o IsMultitenancy en tiempo de ejecución, el middleware ya no lo devuelve a su valor en la siguiente petición.
+  - Con SessionSettings registrado a mano (sin LoadSession en los servicios) no hay IApiSession; el middleware abre la sesión de la petición, como en la 2.1.1, y LoadSession de la aplicación fija IsDevelopment e IsMultitenancy al arrancar.
+- Las propiedades estáticas que una aplicación añada en una clase propia que herede de ApiSession siguen siendo comunes al proceso.
+
 # v.2.1.1
 Parche: cinco fallos de la sesión y de Swagger (el requisito de seguridad tenía dos). Sin cambios en la API pública.
 - Sesión (ApiSession y LoadSession): Key, IsAutenticated, User y Tenant eran comunes a todo el proceso. Una petición sin token después de una con token veía al usuario de la anterior, la de otro usuario veía al primero (el middleware sólo cargaba el usuario si no había uno), y dos peticiones a la vez de inquilinos distintos se pisaban el inquilino y el usuario. Ahora son de cada petición: el middleware de LoadSession abre una sesión vacía al empezar cada una, y lo que se ejecuta después de él en la tubería (también en paralelo, con await) ve sólo la suya. IsDevelopment e IsMultitenancy siguen siendo de la aplicación.

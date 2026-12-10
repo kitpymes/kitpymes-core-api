@@ -180,6 +180,32 @@ public class SessionSettings
 }
 ```
 
+La sesión de cada petición se inyecta (desde la 2.2.0; la clase estática `ApiSession` está obsoleta y se elimina en la 3.0.0):
+
+```cs
+public interface IApiSession
+{
+    string? Key { get; }
+
+    bool IsAuthenticated { get; }
+
+    UserSession? User { get; }
+
+    TenantSession? Tenant { get; }
+
+    bool IsDevelopment { get; }
+
+    bool IsMultitenancy { get; }
+}
+
+public class MyService(IApiSession session)
+{
+    public string? Email => session.User?.Email;
+}
+```
+
+El usuario llega en la claim `ApiSessionClaimTypes.User` (el `UserSession` en JSON).
+
 ### Host
 
 ```cs

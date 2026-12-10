@@ -1,3 +1,4 @@
+#pragma warning disable KPY0013 // Los tests prueban también la clase obsoleta ApiSession, que sigue hasta la 3.0.0.
 using System;
 using System.Linq;
 using System.Net.Http;
@@ -8,6 +9,7 @@ using System.Threading.Tasks;
 using Kitpymes.Core.Api.ApiSession;
 using Kitpymes.Core.Api.ApiSession.Settings;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using SessionOptions = Kitpymes.Core.Api.ApiSession.Settings.SessionOptions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -258,6 +260,130 @@ namespace Kitpymes.Core.Api.Tests
             Assert.AreEqual("ana@kitpymes.com", session.GetProperty("email").GetString(), "Una petición ve el usuario de otra que llegó a la vez.");
             Assert.AreEqual("Beta", other.GetProperty("tenant").GetString());
             Assert.AreEqual("beto@kitpymes.com", other.GetProperty("email").GetString());
+        }
+
+        [TestMethod]
+        public void LoadSession_Passing_EnabledTwice_Returns_ScopedSessionAndOneStartupFilter()
+        {
+            var services = new ServiceCollection();
+
+            services.LoadSession(o => o.WithEnabled());
+            services.LoadSession(o => o.WithEnabled());
+
+            Assert.AreEqual(ServiceLifetime.Scoped, services.Single(x => x.ServiceType == typeof(IApiSession)).Lifetime);
+            Assert.AreEqual(1, services.Count(x => x.ServiceType == typeof(IStartupFilter)));
+        }
+
+        [TestMethod]
+        public void LoadSession_Passing_Disabled_Returns_NoInjectedSession()
+        {
+            var services = new ServiceCollection();
+
+            services.LoadSession(o => o.WithEnabled(false));
+
+            Assert.IsFalse(services.Any(x => x.ServiceType == typeof(IApiSession)));
+            Assert.IsFalse(services.Any(x => x.ServiceType == typeof(IStartupFilter)));
+        }
+
+        [TestMethod]
+        public async Task Request_Passing_BearerAndUserClaim_Returns_InjectedSessionSameAsStatic()
+        {
+            await using var app = await StartAsync(o => o.WithEnabled());
+            using var client = app.Client();
+
+            var session = await GetSessionAsync(client, bearer: true, email: "ana@kitpymes.com", path: "/session/injected");
+
+            Assert.AreEqual("True", session.GetProperty("authenticated").GetString());
+            Assert.AreEqual("ana@kitpymes.com", session.GetProperty("email").GetString());
+            Assert.IsFalse(string.IsNullOrEmpty(session.GetProperty("key").GetString()));
+            Assert.AreEqual("False", session.GetProperty("development").GetString());
+            Assert.AreEqual("False", session.GetProperty("multitenancy").GetString());
+            Assert.AreEqual("True", session.GetProperty("sameAsStatic").GetString(), "IApiSession y ApiSession no ven la misma sesión en la petición.");
+        }
+
+        [TestMethod]
+        public async Task Request_Passing_DevelopmentAndMultitenancy_Returns_InjectedSessionWithBoth()
+        {
+            var acme = new TenantSession { Name = "Acme", Subdomain = "acme", IsActive = true };
+            await using var app = await TestApp.StartAsync(
+                s => s.LoadSession(o => o.WithEnabled().WithMultitenancy().WithTenants(acme)),
+                a => a.LoadSession(),
+                environment: "Development");
+            using var client = app.Client("http://acme.kitpymes.com");
+
+            var session = await GetSessionAsync(client, bearer: false, email: null, path: "/session/injected");
+
+            Assert.AreEqual("True", session.GetProperty("development").GetString());
+            Assert.AreEqual("True", session.GetProperty("multitenancy").GetString());
+            Assert.AreEqual("Acme", session.GetProperty("tenant").GetString());
+            Assert.AreEqual("False", session.GetProperty("authenticated").GetString());
+        }
+
+        [TestMethod]
+        public async Task Request_Passing_ConcurrentRequestOfOtherTenantAndUser_Returns_OwnInjectedTenantAndUser()
+        {
+            SessionGate.Reset();
+            var acme = new TenantSession { Name = "Acme", Subdomain = "acme", IsActive = true };
+            var beta = new TenantSession { Name = "Beta", Subdomain = "beta", IsActive = true };
+            await using var app = await StartAsync(o => o.WithEnabled().WithMultitenancy().WithTenants(acme, beta));
+            using var acmeClient = app.Client("http://acme.kitpymes.com");
+            using var betaClient = app.Client("http://beta.kitpymes.com");
+
+            var waiting = GetSessionAsync(acmeClient, bearer: true, email: "ana@kitpymes.com", path: "/session/injected/wait");
+            JsonElement other;
+            try
+            {
+                await SessionGate.Entered.Task.WaitAsync(TimeSpan.FromSeconds(30));
+                other = await GetSessionAsync(betaClient, bearer: true, email: "beto@kitpymes.com", path: "/session/injected");
+            }
+            finally
+            {
+                SessionGate.Release.TrySetResult();
+            }
+
+            var session = await waiting;
+
+            Assert.AreEqual("Acme", session.GetProperty("tenant").GetString());
+            Assert.AreEqual("ana@kitpymes.com", session.GetProperty("email").GetString());
+            Assert.AreEqual("True", session.GetProperty("sameAsStatic").GetString());
+            Assert.AreEqual("Beta", other.GetProperty("tenant").GetString());
+            Assert.AreEqual("beto@kitpymes.com", other.GetProperty("email").GetString());
+        }
+
+        [TestMethod]
+        public async Task Request_Passing_SettingsRegisteredWithoutLoadSession_Returns_SessionOfEachRequest()
+        {
+            // Sin LoadSession en los servicios no hay IApiSession: el middleware abre la sesión de la petición él solo.
+            ApiSession.ApiSession.IsDevelopment = true;
+            await using var app = await TestApp.StartAsync(
+                s => s.AddSingleton(new SessionSettings { Enabled = true }),
+                a =>
+                {
+                    a.Use(async (context, next) =>
+                    {
+                        var email = context.Request.Headers["X-Test-Email"].ToString();
+                        if (!string.IsNullOrEmpty(email))
+                        {
+                            var user = JsonSerializer.Serialize(new UserSession { Id = "1", Email = email });
+                            context.User = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim(ApiSessionClaimTypes.User, user) }, "Test"));
+                        }
+
+                        await next(context);
+                    });
+                    a.LoadSession();
+                });
+            using var client = app.Client();
+            Assert.IsFalse(ApiSession.ApiSession.IsDevelopment, "IsDevelopment no se fija al arrancar.");
+
+            // El flujo del test tiene su propia sesión: las peticiones no deben usarla.
+            ApiSession.ApiSession.User = new UserSession { Email = "fuera@kitpymes.com" };
+
+            var first = await GetSessionAsync(client, bearer: true, email: "ana@kitpymes.com");
+            var second = await GetSessionAsync(client, bearer: false, email: null);
+
+            Assert.AreEqual("ana@kitpymes.com", first.GetProperty("email").GetString());
+            Assert.AreEqual(JsonValueKind.Null, second.GetProperty("email").ValueKind, "La petición sin token ve al usuario de la anterior o del flujo que la lanzó.");
+            Assert.AreEqual("fuera@kitpymes.com", ApiSession.ApiSession.User?.Email, "Una petición escribe en la sesión del flujo que la lanzó.");
         }
 
         private static Task<TestApp> StartAsync(Action<SessionOptions> options)

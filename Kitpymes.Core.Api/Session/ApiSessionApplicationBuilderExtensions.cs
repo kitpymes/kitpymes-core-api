@@ -37,6 +37,15 @@ public static class ApiSessionApplicationBuilderExtensions
 
         if (settings?.Enabled == true)
         {
+#pragma warning disable KPY0013 // La clase obsoleta sigue funcionando hasta la 3.0.0: lo de la aplicación se fija al arrancar.
+            ApiSession.IsDevelopment = application.ToIsDevelopment();
+
+            if (settings.IsMultitenancy == true)
+            {
+                ApiSession.IsMultitenancy = true;
+            }
+#pragma warning restore KPY0013
+
             application.UseMiddleware<SessionMiddleware>();
         }
 

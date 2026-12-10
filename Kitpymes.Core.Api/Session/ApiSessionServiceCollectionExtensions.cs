@@ -10,6 +10,7 @@ namespace Kitpymes.Core.Api.ApiSession;
 using System;
 using Kitpymes.Core.Api.ApiSession.Settings;
 using Kitpymes.Core.Shared.Extensions;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -57,8 +58,13 @@ public static class ApiSessionServiceCollectionExtensions
     }
 
     /// <summary>
-    /// Carga el servicio de sesión con la configuración del appsettings.
+    /// Carga el servicio de sesión con la configuración indicada.
     /// </summary>
+    /// <remarks>
+    /// Si está habilitada, registra <see cref="IApiSession"/> (<i>scoped</i>: la sesión de cada petición) y abre esa sesión
+    /// al principio de la tubería, antes de cualquier middleware de la aplicación. El middleware de <c>LoadSession</c>
+    /// de la aplicación la rellena con el inquilino y el usuario.
+    /// </remarks>
     /// <param name="services">Colección de servicios.</param>
     /// <param name="sessionSettings">Configuración del servicio de sesión.</param>
     /// <returns>IServiceCollection.</returns>
@@ -66,10 +72,21 @@ public static class ApiSessionServiceCollectionExtensions
     {
         if (sessionSettings?.Enabled == true)
         {
-            ApiSession.IsMultitenancy = sessionSettings.IsMultitenancy == true;
+            var isMultitenancy = sessionSettings.IsMultitenancy == true;
+
+#pragma warning disable KPY0013 // La clase obsoleta sigue funcionando hasta la 3.0.0: lo de la aplicación se fija al arrancar.
+            ApiSession.IsMultitenancy = isMultitenancy;
             ApiSession.IsDevelopment = services.ToIsDevelopment();
+#pragma warning restore KPY0013
 
             services.TryAddSingleton(sessionSettings);
+            services.TryAddScoped(serviceProvider => new ApiSessionState
+            {
+                IsDevelopment = serviceProvider.ToIsDevelopment(),
+                IsMultitenancy = isMultitenancy,
+            });
+            services.TryAddScoped<IApiSession>(serviceProvider => serviceProvider.GetRequiredService<ApiSessionState>());
+            services.TryAddEnumerable(ServiceDescriptor.Transient<IStartupFilter, SessionStartupFilter>());
         }
 
         return services;

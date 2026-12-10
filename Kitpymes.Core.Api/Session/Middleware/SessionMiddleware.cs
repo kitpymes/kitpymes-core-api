@@ -42,31 +42,34 @@ public class SessionMiddleware(RequestDelegate requestDelegate)
     /// <returns>Task.</returns>
     public async Task InvokeAsync(HttpContext httpContext)
     {
-        // La sesión es de esta petición: nada de lo que cargue aquí lo ve otra, ni ésta ve lo de otra.
-        ApiSession.BeginRequest();
+        // La sesión de la petición la abre LoadSession al principio de la tubería y no se reinicia aquí: lo que haya
+        // escrito un middleware anterior se queda. Si no se abrió (los servicios no pasaron por LoadSession), se abre ahora.
+        var session = ApiSessionContext.CurrentRequest;
+
+        if (session is null)
+        {
+            session = new ApiSessionState();
+            ApiSessionContext.BeginRequest(session);
+        }
 
         var settings = (SessionSettings)httpContext.RequestServices.ToRequiredService(typeof(SessionSettings));
 
-        ApiSession.IsDevelopment = httpContext.RequestServices.ToIsDevelopment();
-
         if (settings?.IsMultitenancy == true)
         {
-            ApiSession.IsMultitenancy = true;
-
             var subdomain = httpContext.Request.ToSubdomain();
 
             if (!subdomain.ToIsNullOrEmpty())
             {
-                ApiSession.Tenant = settings.Tenants?.FirstOrDefault(x => x.IsActive && x.Subdomain?.ToLower() == subdomain);
+                session.Tenant = settings.Tenants?.FirstOrDefault(x => x.IsActive && x.Subdomain?.ToLower() == subdomain);
             }
         }
 
         if (httpContext.Request.ToHeader("Authorization")?
                 .Any(x => x?.StartsWith("Bearer ", StringComparison.InvariantCultureIgnoreCase) ?? false) ?? false)
         {
-            ApiSession.Key = Guid.NewGuid().ToSecuencial().ToString();
-            ApiSession.IsAutenticated = true;
-            ApiSession.User = httpContext.User.ToGet<UserSession>(ApiSession.UserClaimType).ToThrowIfNullOrEmpty();
+            session.Key = Guid.NewGuid().ToSecuencial().ToString();
+            session.IsAuthenticated = true;
+            session.User = httpContext.User.ToGet<UserSession>(ApiSessionClaimTypes.User).ToThrowIfNullOrEmpty();
         }
 
         await RequestDelegate(httpContext).ConfigureAwait(false);
