@@ -1,3 +1,4 @@
+#pragma warning disable KPY0013 // Los tests prueban también la clase obsoleta ApiSession, que sigue hasta la 3.0.0.
 using System;
 using System.Collections.Generic;
 using System.Net.Http;
@@ -9,6 +10,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Kitpymes.Core.Api.ApiSession;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 // La sesión de Api guarda su estado en estáticos (ApiSession): los tests no pueden ir en paralelo.
@@ -28,15 +30,17 @@ namespace Kitpymes.Core.Api.Tests
         public static async Task<TestApp> StartAsync(
             Action<IServiceCollection> services,
             Action<IApplicationBuilder>? beforeRouting = null,
-            string? contentRoot = null)
+            string? contentRoot = null,
+            string environment = "Production",
+            bool preserveExecutionContext = false)
         {
             var host = new HostBuilder()
                 .ConfigureWebHost(web =>
                 {
-                    web.UseTestServer();
+                    web.UseTestServer(o => o.PreserveExecutionContext = preserveExecutionContext);
 
                     // Fijo: la sesión mira si es Development, y la máquina puede tener ASPNETCORE_ENVIRONMENT puesto.
-                    web.UseEnvironment("Production");
+                    web.UseEnvironment(environment);
 
                     if (contentRoot is not null)
                     {
@@ -135,6 +139,26 @@ namespace Kitpymes.Core.Api.Tests
             ["key"] = ApiSession.ApiSession.Key,
         };
 
+        /// <summary>Lo que ve la sesión inyectada (IApiSession) en esta petición.</summary>
+        [HttpGet("injected")]
+        public IDictionary<string, string?> GetInjected([FromServices] IApiSession session) => new Dictionary<string, string?>
+        {
+            ["authenticated"] = session.IsAuthenticated.ToString(),
+            ["email"] = session.User?.Email,
+            ["tenant"] = session.Tenant?.Name,
+            ["key"] = session.Key,
+            ["development"] = session.IsDevelopment.ToString(),
+            ["multitenancy"] = session.IsMultitenancy.ToString(),
+            ["sameAsStatic"] = (ReferenceEquals(session.User, ApiSession.ApiSession.User) && session.Key == ApiSession.ApiSession.Key).ToString(),
+            ["sameInChildScope"] = SameInChildScope(session).ToString(),
+        };
+
+        private bool SameInChildScope(IApiSession session)
+        {
+            using var scope = HttpContext.RequestServices.GetRequiredService<IServiceScopeFactory>().CreateScope();
+            return ReferenceEquals(session, scope.ServiceProvider.GetRequiredService<IApiSession>());
+        }
+
         /// <summary>Lo mismo, pero espera a que el test la suelte: entretanto llega otra petición.</summary>
         [HttpGet("wait")]
         public async Task<IDictionary<string, string?>> GetAfterWait()
@@ -142,6 +166,15 @@ namespace Kitpymes.Core.Api.Tests
             SessionGate.Entered.TrySetResult();
             await SessionGate.Release.Task.ConfigureAwait(false);
             return Get();
+        }
+
+        /// <summary>Como la anterior, con la sesión inyectada.</summary>
+        [HttpGet("injected/wait")]
+        public async Task<IDictionary<string, string?>> GetInjectedAfterWait([FromServices] IApiSession session)
+        {
+            SessionGate.Entered.TrySetResult();
+            await SessionGate.Release.Task.ConfigureAwait(false);
+            return GetInjected(session);
         }
     }
 }
