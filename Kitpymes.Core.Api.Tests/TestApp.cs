@@ -168,6 +168,24 @@ namespace Kitpymes.Core.Api.Tests
             return Get();
         }
 
+        /// <summary>El trabajo que lanza /session/launch: el email que ve un scope creado cuando el test lo suelta.</summary>
+        public static Task<string?>? Launched { get; private set; }
+
+        /// <summary>Lanza un trabajo que, cuando el test lo suelta, crea un scope y lee su IApiSession.</summary>
+        [HttpGet("launch")]
+        public IDictionary<string, string?> Launch()
+        {
+            var factory = HttpContext.RequestServices.GetRequiredService<IServiceScopeFactory>();
+            Launched = Task.Run(async () =>
+            {
+                await SessionGate.Release.Task.ConfigureAwait(false);
+                using var scope = factory.CreateScope();
+                return scope.ServiceProvider.GetRequiredService<IApiSession>().User?.Email;
+            });
+
+            return Get();
+        }
+
         /// <summary>Como la anterior, con la sesión inyectada.</summary>
         [HttpGet("injected/wait")]
         public async Task<IDictionary<string, string?>> GetInjectedAfterWait([FromServices] IApiSession session)
