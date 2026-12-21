@@ -1,3 +1,10 @@
+# v.2.4.0
+Corrección: Api ya no trae Kitpymes.Core.Logger, que no usaba. Es menor y no parche porque quien tomaba Logger sólo a través de Api deja de recibirlo.
+- Api dependía de Logger, Logger.Abstractions y Logger.Serilog 2.1.0 sin usarlos. Una aplicación que subía sólo Logger.Abstractions o sólo Logger.Serilog a la 3.0.0 se quedaba con los otros en la 2.1.0: compilaba y, al usar Logger, fallaba con TypeLoadException (ILogger, ILoggerService y SerilogProvider se quitaron en la 3.0.0). Quien referencia los tres en la misma versión, o Kitpymes.Core.Logger 3.0.0 directamente, no tenía el fallo.
+- Quien toma Api a través de Kitpymes.Core.Security 2.8.0 o anterior sigue recibiendo Logger 2.1.0: subir también Security en cuanto pida esta versión o, mientras, referenciar Api 2.4.0 directamente.
+- Sin cambios en la API pública ni en el comportamiento de Api.
+CAMBIO para quien compila contra Api: quien usaba Logger sólo porque llegaba a través de Api tiene que referenciarlo él mismo (PackageReference Kitpymes.Core.Logger). Lo mismo con los paquetes que llegaban a través de Logger: entre otros, Serilog y sus sinks, MailKit, Microsoft.Data.SqlClient y Azure.Identity. El error es de compilación. Ojo: si otro paquete también trae Microsoft.Data.SqlClient o Azure.Identity, puede quedar una versión anterior a la que fijaba Logger (5.2.2 y 1.18.0) sin ningún error; comprobarlo con dotnet list package --vulnerable --include-transitive.
+
 # v.2.3.0
 Corrección: funciona con Kitpymes.Core.Shared 3.0.0 sin tener que referenciar Results. Es menor y no parche porque quien instala Api recibe Kitpymes.Core.Results 1.2.2 en vez de la 1.0.1, con sus cambios (abajo).
 - Con Shared 3.0.0, una aplicación que tomaba Results sólo a través de Api compilaba, pero crear un ApiResult de error (ApiResult.BadRequest, ApiResult.Error) lanzaba MissingMethodException: Results 1.0.1 llama a VerifyExtensions.ToIsNullOrAny, que Shared quitó en la 3.0.0. Quien ya referencia Results 1.2.0 o posterior no tenía el fallo.
