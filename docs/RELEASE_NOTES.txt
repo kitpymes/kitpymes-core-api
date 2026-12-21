@@ -1,3 +1,15 @@
+# v.2.3.0
+Corrección: funciona con Kitpymes.Core.Shared 3.0.0 sin tener que referenciar Results. Es menor y no parche porque quien instala Api recibe Kitpymes.Core.Results 1.2.2 en vez de la 1.0.1, con sus cambios (abajo).
+- Con Shared 3.0.0, una aplicación que tomaba Results sólo a través de Api compilaba, pero crear un ApiResult de error (ApiResult.BadRequest, ApiResult.Error) lanzaba MissingMethodException: Results 1.0.1 llama a VerifyExtensions.ToIsNullOrAny, que Shared quitó en la 3.0.0. Quien ya referencia Results 1.2.0 o posterior no tenía el fallo.
+- La dependencia de Results pasa de 1.0.1 a 1.2.2. Quien fija Results en una versión anterior a la 1.2.2 tiene que subirla: si no, el restore falla con NU1605.
+- Api sigue dependiendo de Shared >= 2.0.1: vale con Shared 2.x y con 3.x.
+- Sin cambios en la API pública ni en el código de Api.
+CAMBIOS DE COMPORTAMIENTO, para quien tomaba Results a través de Api (vienen de Results; detalle en sus notas):
+  - Las respuestas de ApiResult en JSON llevan dos campos nuevos, Code y FieldErrors, a null si no se rellenan: ojo con clientes que validen el esquema de forma estricta.
+  - ApiResult.Error(...) y ApiResult.BadRequest(...) sin ningún mensaje ni error (también con un mensaje vacío), y WithErrors(tuplas) con un campo o un mensaje vacío, lanzan ArgumentException en vez de SharedException: cambiar el catch.
+  - WithErrors suma los errores de cada llamada, y los mensajes de un campo repetido, en vez de quedarse con los últimos. WithErrors(diccionario) guarda una copia en vez del diccionario recibido, quita los mensajes repetidos de un campo y trata una lista null como vacía.
+  - Results añade los tipos Result, Error, ErrorType y FieldError: pueden chocar (CS0104) con los de otra librería importada en el mismo fichero; se resuelve con un alias de using.
+
 # v.2.2.0
 Versión menor: añade IApiSession, deja obsoleta la clase estática ApiSession (KPY0013) y arregla lo que la 2.1.1 dejaba común al proceso.
 - Nuevo IApiSession: la sesión inyectada (scoped). Key, IsAuthenticated, User y Tenant se leen y se escriben; IsDevelopment e IsMultitenancy, sólo se leen. LoadSession(services) la registra cuando la sesión está habilitada.
