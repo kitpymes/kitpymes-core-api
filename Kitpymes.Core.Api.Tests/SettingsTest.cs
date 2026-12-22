@@ -279,7 +279,6 @@ namespace Kitpymes.Core.Api.Tests
 
             Assert.IsFalse(settings.Enabled);
             Assert.IsFalse(settings.IsMultitenancy);
-            Assert.IsNull(settings.User);
             Assert.IsNull(settings.Tenants);
         }
 
@@ -317,14 +316,6 @@ namespace Kitpymes.Core.Api.Tests
             Assert.IsTrue(settings.Enabled);
             Assert.IsTrue(settings.IsMultitenancy);
             CollectionAssert.AreEqual(new[] { acme, other }, settings.Tenants);
-        }
-
-        [TestMethod]
-        public void TenantSession_Passing_Name_Returns_IsMasterOnlyForMaster()
-        {
-            Assert.IsTrue(new TenantSession { Name = "Master" }.IsMaster);
-            Assert.IsFalse(new TenantSession { Name = "master" }.IsMaster);
-            Assert.IsFalse(new TenantSession().IsMaster);
         }
     }
 }

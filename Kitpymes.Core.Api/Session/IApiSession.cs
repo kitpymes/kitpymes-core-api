@@ -18,17 +18,16 @@ namespace Kitpymes.Core.Api.ApiSession;
 /// <para>No se inyecta en un singleton: se quedaría con la sesión del momento en que se creó. Un trabajo lanzado desde la
 /// petición (<c>Task.Run</c>, un <c>Timer</c>) que obtiene esta sesión de un scope mientras la petición sigue recibe la de la
 /// petición; si la obtiene cuando la petición ha terminado, la del scope.</para>
-/// <para>Sustituye a la clase estática <see cref="ApiSession"/>, que se elimina en la 3.0.0.</para>
 /// </remarks>
 public interface IApiSession
 {
     /// <summary>
-    /// Obtiene o establece la clave de la sesión: una distinta en cada petición con token.
+    /// Obtiene o establece la clave de la sesión: una distinta en cada petición con usuario.
     /// </summary>
     string? Key { get; set; }
 
     /// <summary>
-    /// Obtiene o establece un valor que indica si la petición trae un token <c>Bearer</c> con el usuario de la sesión.
+    /// Obtiene o establece un valor que indica si la autenticación ha dado por bueno al usuario de la petición y éste lleva la sesión.
     /// </summary>
     bool IsAuthenticated { get; set; }
 

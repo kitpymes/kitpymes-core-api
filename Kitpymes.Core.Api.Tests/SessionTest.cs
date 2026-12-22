@@ -1,4 +1,3 @@
-#pragma warning disable KPY0013 // Los tests prueban también la clase obsoleta ApiSession, que sigue hasta la 3.0.0.
 using System;
 using System.Linq;
 using System.Net.Http;
@@ -20,71 +19,6 @@ namespace Kitpymes.Core.Api.Tests
     [TestClass]
     public class SessionTest
     {
-        [TestInitialize]
-        [TestCleanup]
-        public void ClearSession()
-        {
-            ApiSession.ApiSession.Clear();
-            ApiSession.ApiSession.IsDevelopment = false;
-            ApiSession.ApiSession.IsMultitenancy = false;
-        }
-
-        [TestMethod]
-        public void Clear_Passing_Session_Returns_OnlyRequestValuesReset()
-        {
-            ApiSession.ApiSession.Key = "clave";
-            ApiSession.ApiSession.IsDevelopment = true;
-            ApiSession.ApiSession.IsAutenticated = true;
-            ApiSession.ApiSession.IsMultitenancy = true;
-            ApiSession.ApiSession.User = new UserSession();
-            ApiSession.ApiSession.Tenant = new TenantSession();
-
-            ApiSession.ApiSession.Clear();
-
-            Assert.IsTrue(ApiSession.ApiSession.IsDevelopment, "Clear apaga IsDevelopment, que es de la aplicación.");
-            Assert.IsTrue(ApiSession.ApiSession.IsMultitenancy, "Clear apaga IsMultitenancy, que es de la aplicación.");
-            Assert.IsNull(ApiSession.ApiSession.Key);
-            Assert.IsFalse(ApiSession.ApiSession.IsAutenticated);
-            Assert.IsNull(ApiSession.ApiSession.User);
-            Assert.IsNull(ApiSession.ApiSession.Tenant);
-        }
-
-        [TestMethod]
-        public async Task OutsideRequest_Passing_TwoAsyncFlows_Returns_OwnSessionEach()
-        {
-            var firstWrote = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            var secondWrote = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            Task<string?> first;
-            Task<string?> second;
-
-            // Dos trabajos de fondo que no salen de ninguna sesión (como dos servicios que arrancan con el host).
-            using (ExecutionContext.SuppressFlow())
-            {
-                first = Task.Run(async () =>
-                {
-                    ApiSession.ApiSession.User = new UserSession { Email = "ana@kitpymes.com" };
-                    firstWrote.SetResult();
-                    await secondWrote.Task.ConfigureAwait(false);
-                    return ApiSession.ApiSession.User?.Email;
-                });
-
-                second = Task.Run(async () =>
-                {
-                    await firstWrote.Task.ConfigureAwait(false);
-                    var seen = ApiSession.ApiSession.User?.Email;
-                    ApiSession.ApiSession.User = new UserSession { Email = "beto@kitpymes.com" };
-                    secondWrote.SetResult();
-                    return seen;
-                });
-            }
-
-            var seenBySecond = await second.WaitAsync(TimeSpan.FromSeconds(30));
-            var seenByFirst = await first.WaitAsync(TimeSpan.FromSeconds(30));
-
-            Assert.IsNull(seenBySecond, "Un trabajo de fondo ve el usuario de otro.");
-            Assert.AreEqual("ana@kitpymes.com", seenByFirst, "Otro trabajo de fondo pisa el usuario de éste.");
-        }
-
         [TestMethod]
         public async Task Request_Passing_MiddlewareBeforeLoadSession_Returns_OwnSessionKeptAndNotShared()
         {
@@ -95,12 +29,12 @@ namespace Kitpymes.Core.Api.Tests
                     // Un middleware anterior a LoadSession que lee y escribe la sesión.
                     a.Use(async (context, next) =>
                     {
-                        context.Response.Headers["X-Seen-Before"] = ApiSession.ApiSession.User?.Email ?? string.Empty;
+                        context.Response.Headers["X-Seen-Before"] = context.RequestServices.GetRequiredService<IApiSession>().User?.Email ?? string.Empty;
 
                         var email = context.Request.Headers["X-Before-Email"].ToString();
                         if (!string.IsNullOrEmpty(email))
                         {
-                            ApiSession.ApiSession.User = new UserSession { Email = email };
+                            context.RequestServices.GetRequiredService<IApiSession>().User = new UserSession { Email = email };
                         }
 
                         await next(context);
@@ -143,7 +77,6 @@ namespace Kitpymes.Core.Api.Tests
 
             using var provider = services.BuildServiceProvider();
             Assert.IsTrue(provider.GetRequiredService<SessionSettings>().IsMultitenancy);
-            Assert.IsTrue(ApiSession.ApiSession.IsMultitenancy);
         }
 
         [TestMethod]
@@ -157,21 +90,95 @@ namespace Kitpymes.Core.Api.Tests
             Assert.AreEqual("True", session.GetProperty("authenticated").GetString());
             Assert.AreEqual("ana@kitpymes.com", session.GetProperty("email").GetString());
             Assert.IsFalse(string.IsNullOrEmpty(session.GetProperty("key").GetString()));
-            Assert.IsFalse(ApiSession.ApiSession.IsDevelopment);
-
-            // La sesión era de la petición: fuera de ella no queda nada.
-            Assert.IsNull(ApiSession.ApiSession.Key);
-            Assert.IsNull(ApiSession.ApiSession.User);
-            Assert.IsFalse(ApiSession.ApiSession.IsAutenticated);
         }
 
         [TestMethod]
-        public async Task Request_Passing_NoBearer_Returns_NotAuthenticated()
+        public async Task Request_Passing_AuthenticatedUserWithoutBearer_Returns_AuthenticatedSession()
         {
             await using var app = await StartAsync(o => o.WithEnabled());
             using var client = app.Client();
 
+            // Con una cookie, por ejemplo: manda la autenticación, no la cabecera.
             var session = await GetSessionAsync(client, bearer: false, email: "ana@kitpymes.com");
+
+            Assert.AreEqual("True", session.GetProperty("authenticated").GetString());
+            Assert.AreEqual("ana@kitpymes.com", session.GetProperty("email").GetString());
+        }
+
+        [TestMethod]
+        [DataRow("no-es-json", "Test")]
+        [DataRow("null", "Test")]
+        [DataRow("{\"Email\":\"ana@kitpymes.com\"}", null)]
+        public async Task Request_Passing_ClaimThatIsNotAUser_Returns_NotAuthenticated(string claim, string? authenticationType)
+        {
+            await using var app = await TestApp.StartAsync(
+                s => s.LoadSession(o => o.WithEnabled()),
+                a =>
+                {
+                    a.Use(async (context, next) =>
+                    {
+                        context.User = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim(ApiSessionClaimTypes.User, claim) }, authenticationType));
+                        await next(context);
+                    });
+                    a.LoadSession();
+                });
+            using var client = app.Client();
+
+            var session = await GetSessionAsync(client, bearer: true, email: null);
+
+            Assert.AreEqual("False", session.GetProperty("authenticated").GetString());
+            Assert.AreEqual(JsonValueKind.Null, session.GetProperty("email").ValueKind);
+            Assert.AreEqual(JsonValueKind.Null, session.GetProperty("key").ValueKind);
+        }
+
+        [TestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public async Task Request_Passing_TwoIdentities_Returns_OnlyTheUserOfAnAuthenticatedOne(bool authenticated)
+        {
+            const string claim = "{\"Email\":\"ana@kitpymes.com\"}";
+            await using var app = await TestApp.StartAsync(
+                s => s.LoadSession(o => o.WithEnabled()),
+                a =>
+                {
+                    a.Use(async (context, next) =>
+                    {
+                        // La claim llega en la segunda identidad; la primera es la contraria.
+                        context.User = new ClaimsPrincipal(new[]
+                        {
+                            new ClaimsIdentity(authenticated ? null : "Test"),
+                            new ClaimsIdentity(new[] { new Claim(ApiSessionClaimTypes.User, claim) }, authenticated ? "Test" : null),
+                        });
+                        await next(context);
+                    });
+                    a.LoadSession();
+                });
+            using var client = app.Client();
+
+            var session = await GetSessionAsync(client, bearer: true, email: null);
+
+            Assert.AreEqual(authenticated.ToString(), session.GetProperty("authenticated").GetString());
+            Assert.AreEqual(authenticated ? "ana@kitpymes.com" : null, session.GetProperty("email").GetString());
+        }
+
+        [TestMethod]
+        public async Task Start_Passing_SettingsWithoutLoadSessionInServices_Throws()
+        {
+            var exception = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => TestApp.StartAsync(
+                s => s.AddSingleton(new SessionSettings { Enabled = true }),
+                a => a.LoadSession()));
+
+            StringAssert.Contains(exception.Message, "LoadSession");
+        }
+
+        [TestMethod]
+        public async Task Request_Passing_BearerWithoutUser_Returns_NotAuthenticatedAndNoError()
+        {
+            await using var app = await StartAsync(o => o.WithEnabled());
+            using var client = app.Client();
+
+            // La autenticación no ha dado por bueno el token: la petición sigue sin usuario, también en una ruta pública.
+            var session = await GetSessionAsync(client, bearer: true, email: null);
 
             Assert.AreEqual("False", session.GetProperty("authenticated").GetString());
             Assert.AreEqual(JsonValueKind.Null, session.GetProperty("email").ValueKind);
@@ -286,7 +293,7 @@ namespace Kitpymes.Core.Api.Tests
         }
 
         [TestMethod]
-        public async Task Request_Passing_BearerAndUserClaim_Returns_InjectedSessionSameAsStatic()
+        public async Task Request_Passing_BearerAndUserClaim_Returns_InjectedSession()
         {
             await using var app = await StartAsync(o => o.WithEnabled());
             using var client = app.Client();
@@ -298,7 +305,6 @@ namespace Kitpymes.Core.Api.Tests
             Assert.IsFalse(string.IsNullOrEmpty(session.GetProperty("key").GetString()));
             Assert.AreEqual("False", session.GetProperty("development").GetString());
             Assert.AreEqual("False", session.GetProperty("multitenancy").GetString());
-            Assert.AreEqual("True", session.GetProperty("sameAsStatic").GetString(), "IApiSession y ApiSession no ven la misma sesión en la petición.");
             Assert.AreEqual("True", session.GetProperty("sameInChildScope").GetString(), "Un scope hijo de la petición no ve la sesión de la petición.");
         }
 
@@ -346,60 +352,12 @@ namespace Kitpymes.Core.Api.Tests
 
             Assert.AreEqual("Acme", session.GetProperty("tenant").GetString());
             Assert.AreEqual("ana@kitpymes.com", session.GetProperty("email").GetString());
-            Assert.AreEqual("True", session.GetProperty("sameAsStatic").GetString());
             Assert.AreEqual("Beta", other.GetProperty("tenant").GetString());
             Assert.AreEqual("beto@kitpymes.com", other.GetProperty("email").GetString());
         }
 
         [TestMethod]
-        public async Task Request_Passing_SettingsRegisteredWithoutLoadSession_Returns_SessionOfEachRequest()
-        {
-            // Sin LoadSession en los servicios no hay IApiSession: el middleware abre la sesión de la petición él solo.
-            ApiSession.ApiSession.IsDevelopment = true;
-            await using var app = await TestApp.StartAsync(
-                s => s.AddSingleton(new SessionSettings { Enabled = true }),
-                a =>
-                {
-                    a.Use(async (context, next) =>
-                    {
-                        var email = context.Request.Headers["X-Test-Email"].ToString();
-                        if (!string.IsNullOrEmpty(email))
-                        {
-                            var user = JsonSerializer.Serialize(new UserSession { Id = "1", Email = email });
-                            context.User = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim(ApiSessionClaimTypes.User, user) }, "Test"));
-                        }
-
-                        await next(context);
-                    });
-                    a.LoadSession();
-                },
-                preserveExecutionContext: true);
-            using var client = app.Client();
-            Assert.IsFalse(ApiSession.ApiSession.IsDevelopment, "IsDevelopment no se fija al arrancar.");
-
-            // El flujo del test tiene su propia sesión: las peticiones no deben usarla.
-            ApiSession.ApiSession.User = new UserSession { Email = "fuera@kitpymes.com" };
-
-            var first = await GetSessionAsync(client, bearer: true, email: "ana@kitpymes.com");
-            var second = await GetSessionAsync(client, bearer: false, email: null);
-
-            Assert.AreEqual("ana@kitpymes.com", first.GetProperty("email").GetString());
-            Assert.AreEqual(JsonValueKind.Null, second.GetProperty("email").ValueKind, "La petición sin token ve al usuario de la anterior o del flujo que la lanzó.");
-            Assert.AreEqual("fuera@kitpymes.com", ApiSession.ApiSession.User?.Email, "Una petición escribe en la sesión del flujo que la lanzó.");
-        }
-
-        [TestMethod]
-        public async Task Start_Passing_SettingsWithMultitenancyRegisteredWithoutLoadSession_Returns_StaticMultitenancy()
-        {
-            await using var app = await TestApp.StartAsync(
-                s => s.AddSingleton(new SessionSettings { Enabled = true, IsMultitenancy = true }),
-                a => a.LoadSession());
-
-            Assert.IsTrue(ApiSession.ApiSession.IsMultitenancy, "IsMultitenancy no se fija al arrancar sin LoadSession en los servicios.");
-        }
-
-        [TestMethod]
-        public async Task Request_Passing_WritesThroughInjectedSessionAndKeyBefore_Returns_SeenByStaticAndKeyKept()
+        public async Task Request_Passing_WritesThroughInjectedSessionAndKeyBefore_Returns_SeenByControllerAndKeyKept()
         {
             await using var app = await TestApp.StartAsync(
                 s => s.LoadSession(o => o.WithEnabled()),
@@ -407,7 +365,7 @@ namespace Kitpymes.Core.Api.Tests
                 {
                     a.Use(async (context, next) =>
                     {
-                        ApiSession.ApiSession.Key = "clave-de-antes";
+                        context.RequestServices.GetRequiredService<IApiSession>().Key = "clave-de-antes";
                         context.User = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim(ApiSessionClaimTypes.User, JsonSerializer.Serialize(new UserSession { Email = "ana@kitpymes.com" })) }, "Test"));
                         await next(context);
                     });
@@ -422,7 +380,7 @@ namespace Kitpymes.Core.Api.Tests
 
             var session = await GetSessionAsync(client, bearer: true, email: null);
 
-            Assert.AreEqual("Escrito", session.GetProperty("tenant").GetString(), "Lo escrito en IApiSession no lo ve ApiSession.");
+            Assert.AreEqual("Escrito", session.GetProperty("tenant").GetString(), "Lo escrito en IApiSession no lo ve el controlador.");
             Assert.AreEqual("clave-de-antes", session.GetProperty("key").GetString(), "LoadSession cambia la clave que ya tenía la petición.");
             Assert.AreEqual("ana@kitpymes.com", session.GetProperty("email").GetString());
         }
@@ -475,7 +433,7 @@ namespace Kitpymes.Core.Api.Tests
                         if (!string.IsNullOrEmpty(email))
                         {
                             var user = JsonSerializer.Serialize(new UserSession { Id = "1", Email = email, Role = "Admin" });
-                            context.User = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim(ApiSession.ApiSession.UserClaimType, user) }, "Test"));
+                            context.User = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim(ApiSessionClaimTypes.User, user) }, "Test"));
                         }
 
                         await next(context);

@@ -1,4 +1,4 @@
-﻿// -----------------------------------------------------------------------
+// -----------------------------------------------------------------------
 // <copyright file="ApiExplorerDocumentFilter.cs" company="Kitpymes">
 // Copyright (c) Kitpymes. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project docs folder for full license information.
@@ -7,17 +7,19 @@
 namespace Kitpymes.Core.Api;
 
 using System;
-using System.Globalization;
-using System.Text.RegularExpressions;
+using System.Collections.Generic;
+using System.Linq;
 using Microsoft.AspNetCore.Mvc.ApiExplorer;
+using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.Extensions.Options;
 using Microsoft.OpenApi.Models;
 using Swashbuckle.AspNetCore.SwaggerGen;
 
 /// <summary>
-/// Filtro del documento de api explorer.
+/// Quita del documento las rutas repetidas de una acción que se publica con la versión en la ruta y sin ella: en la
+/// versión por defecto queda la ruta sin versión, y en las demás, la que la lleva. Las demás rutas de la acción se quedan.
 /// </summary>
-public partial class ApiExplorerDocumentFilter : IDocumentFilter
+public class ApiExplorerDocumentFilter : IDocumentFilter
 {
     /// <summary>
     /// Inicializa una nueva instancia de la clase <see cref="ApiExplorerDocumentFilter"/>.
@@ -31,47 +33,54 @@ public partial class ApiExplorerDocumentFilter : IDocumentFilter
     /// <inheritdoc/>
     public void Apply(OpenApiDocument swaggerDoc, DocumentFilterContext context)
     {
-        var defaultApiVersion = ApiExplorerOptions?.DefaultApiVersion;
-
-        var versionSegment = defaultApiVersion?.ToString(ApiExplorerOptions?.SubstitutionFormat, CultureInfo.CurrentCulture);
-
-        if (context?.ApiDescriptions != null)
+        if (swaggerDoc?.Paths is null || context?.ApiDescriptions is null)
         {
-            foreach (var apiDescription in context.ApiDescriptions)
+            return;
+        }
+
+        var descriptions = context.ApiDescriptions.Where(x => !string.IsNullOrWhiteSpace(x.RelativePath)).ToList();
+        var routes = descriptions.ToLookup(GetRoute);
+
+        foreach (var description in descriptions.Where(x => IsRepeated(x, routes[GetRoute(x)])))
+        {
+            var path = "/" + description.RelativePath;
+
+            if (!swaggerDoc.Paths.TryGetValue(path, out var item))
             {
-                // If the version is default remove paths like: api/v1.0/controller
-                if (apiDescription.GetApiVersion() == defaultApiVersion)
-                {
-                    if (versionSegment != null)
-                    {
-                        if (apiDescription.RelativePath?.Contains(versionSegment, StringComparison.CurrentCulture) == true)
-                        {
-                            var path = "/" + apiDescription.RelativePath;
+                continue;
+            }
 
-                            swaggerDoc?.Paths.Remove(path);
-                        }
-                    }
-                }
+            // Se quita el verbo repetido, y la ruta sólo si no le queda ninguno.
+            if (Enum.TryParse<OperationType>(description.HttpMethod, true, out var verb))
+            {
+                item.Operations.Remove(verb);
+            }
 
-                // If the version is not default remove paths like api/controller
-                else
-                {
-                    if (!string.IsNullOrWhiteSpace(apiDescription.RelativePath))
-                    {
-                        var match = RelativePathRegex().Match(apiDescription.RelativePath);
-
-                        if (!match.Success)
-                        {
-                            var path = "/" + apiDescription.RelativePath;
-
-                            swaggerDoc?.Paths.Remove(path);
-                        }
-                    }
-                }
+            if (item.Operations.Count == 0)
+            {
+                swaggerDoc.Paths.Remove(path);
             }
         }
     }
 
-    [GeneratedRegex("^api\\/v\\d+")]
-    private static partial Regex RelativePathRegex();
+    // La misma acción, con el mismo verbo y la misma ruta salvo la versión: otra ruta de la misma acción no es una repetición.
+    private static (object? Action, string? HttpMethod, string Route) GetRoute(ApiDescription description)
+        => ((description.ActionDescriptor as ControllerActionDescriptor)?.MethodInfo ?? (object?)description.ActionDescriptor,
+            description.HttpMethod,
+            string.Join('/', GetSegments(description).Where(x => !IsVersion(x))).ToUpperInvariant());
+
+    private static string[] GetSegments(ApiDescription description)
+        => description.ActionDescriptor?.AttributeRouteInfo?.Template?.Split('/', StringSplitOptions.RemoveEmptyEntries) ?? Array.Empty<string>();
+
+    private static bool IsVersion(string segment) => segment.Contains(":apiVersion", StringComparison.OrdinalIgnoreCase);
+
+    private static bool HasVersion(ApiDescription description) => GetSegments(description).Any(IsVersion);
+
+    private bool IsRepeated(ApiDescription description, IEnumerable<ApiDescription> sameRoute)
+    {
+        var isDefaultVersion = description.GetApiVersion() == ApiExplorerOptions?.DefaultApiVersion;
+        var hasVersion = HasVersion(description);
+
+        return hasVersion == isDefaultVersion && sameRoute.Any(x => HasVersion(x) != hasVersion);
+    }
 }

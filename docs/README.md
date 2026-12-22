@@ -43,7 +43,7 @@ dotnet add package Kitpymes.Core.Api
 ### ApiVersioning
 
 ```cs
-public static class ApiVersioningApplicationBuilderExtensions
+public static class VersioningApplicationBuilderExtensions
 {
     public static IApplicationBuilder LoadApiVersioning(this IApplicationBuilder application)
     {}
@@ -51,7 +51,7 @@ public static class ApiVersioningApplicationBuilderExtensions
 ```
 
 ```cs
-public static class ApiVersioningServiceCollectionExtensions
+public static class VersioningServiceCollectionExtensions
 {
     public static IServiceCollection LoadApiVersioning(
         this IServiceCollection services,
@@ -62,50 +62,50 @@ public static class ApiVersioningServiceCollectionExtensions
 
     public static IServiceCollection LoadApiVersioning(
             this IServiceCollection services,
-            Action<ApiVersioningOptions> options)
+            Action<VersioningOptions> options)
     {}
 
     public static IServiceCollection LoadApiVersioning(
         this IServiceCollection services,
-        ApiVersioningSettings settings)
+        VersioningSettings settings)
     {}
 }
 ```
 
 ```cs
-public class ApiVersioningOptions
+public class VersioningOptions
 {
-    public ApiVersioningOptions WithEnabled(bool enabled)
+    public VersioningOptions WithEnabled(bool enabled)
     {}
 
-    public ApiVersioningOptions WithMajorVersion(int version)
+    public VersioningOptions WithMajorVersion(int version)
     {}
 
-    public ApiVersioningOptions WithMinorVersion(int version)
+    public VersioningOptions WithMinorVersion(int version)
     {}
 
-    public ApiVersioningOptions WithAssumeDefaultVersionWhenUnspecified(bool assume)
+    public VersioningOptions WithAssumeDefaultVersionWhenUnspecified(bool assume)
     {}
 
-    public ApiVersioningOptions WithReportApiVersions(bool report)
+    public VersioningOptions WithReportApiVersions(bool report)
     {}
 
-    public ApiVersioningOptions WithSubstituteApiVersionInUrl(bool substitute)
+    public VersioningOptions WithSubstituteApiVersionInUrl(bool substitute)
     {}
 
-    public ApiVersioningOptions WithGroupNameFormat(string nameFormat)
+    public VersioningOptions WithGroupNameFormat(string nameFormat)
     {}
 
-    public ApiVersioningOptions WithApiVersionReader(IApiVersionReader apiVersionReader)
+    public VersioningOptions WithApiVersionReader(IApiVersionReader apiVersionReader)
     {}
 
-    public ApiVersioningOptions WithConventions(IApiVersionConventionBuilder conventions)
+    public VersioningOptions WithConventions(IApiVersionConventionBuilder conventions)
     {}
 }
 ```
 
 ```cs
-public class ApiVersioningSettings
+public class VersioningSettings
 {
     public bool? Enabled { get;  set; }
 
@@ -129,23 +129,10 @@ public class ApiVersioningSettings
 }
 ```
 
-```cs
-public enum ApiVersioningStatus
-{
-    Alpha,
-
-    Beta,
-
-    RC,
-
-    Stable,
-}
-```
-
 ### AppSession
 
 ```cs
-public static class DependencyInjectionSession
+public static class ApiSessionServiceCollectionExtensions
 {
     public static IServiceCollection LoadSession(
         this IServiceCollection services,
@@ -153,7 +140,10 @@ public static class DependencyInjectionSession
     {}
 
     public static IServiceCollection LoadSession(this IServiceCollection services) {}
+}
 
+public static class ApiSessionApplicationBuilderExtensions
+{
     public static IApplicationBuilder LoadSession(this IApplicationBuilder application) {}
 }
 ```
@@ -165,7 +155,7 @@ public class SessionOptions
 
     public SessionOptions WithMultitenancy(bool enabled = true) {}
 
-    public SessionOptions WithTenants(params Entities.TenantSession[] tenants) {}
+    public SessionOptions WithTenants(params TenantSession[] tenants) {}
 }
 ```
 
@@ -180,7 +170,7 @@ public class SessionSettings
 }
 ```
 
-La sesión de cada petición se inyecta (desde la 2.2.0; la clase estática `ApiSession` está obsoleta y se elimina en la 3.0.0):
+La sesión de cada petición se inyecta. `LoadSession` va en los servicios y en la aplicación, aquí después de `UseAuthentication`: el usuario es el que haya dado por bueno la autenticación.
 
 ```cs
 public interface IApiSession
@@ -205,42 +195,10 @@ public class MyService(IApiSession session)
 ```
 
 Dentro de una petición es la de la petición, también desde un scope hijo; fuera, cada scope tiene la suya. No inyectarla en un singleton.
-El usuario llega en la claim `ApiSessionClaimTypes.User` (el `UserSession` en JSON).
+El usuario llega en la claim `ApiSessionClaimTypes.User` (el `UserSession` en JSON) de una identidad autenticada.
 
-### Host
-
-```cs
-public static class InitHost
-{
-    public static async Task RunAsync<TStartup>(string[] args)
-        where TStartup : class
-    {}
-
-    public static IHost Build<TStartup>(string[] args)
-        where TStartup : class
-    {}
-
-    public static IHostBuilder Custom<TStartup>(string[] args)
-        where TStartup : class
-    {}
-}
-```
-
-
-### Result
-
-```cs
-public class AspNetResult : IActionResult
-{
-    public AspNetResult(IResult result) => Result = result;
-
-    private IResult Result { get; }
-
-    public async Task ExecuteResultAsync(ActionContext context)
-    {}
-}
-```
-
+- Con varios esquemas de autenticación, si alguna acción o política elige el suyo (`[Authorize(AuthenticationSchemes = "...")]`), `LoadSession` va después de `UseAuthorization`: antes, la sesión tendría el usuario del esquema por defecto. A cambio, los manejadores de autorización no ven la sesión.
+- El inquilino sale del subdominio y el usuario, de la autenticación: que ese usuario sea de ese inquilino lo comprueba la aplicación.
 
 ### Spa
 
@@ -409,19 +367,6 @@ public sealed class SupportedLanguagesFilter : IOperationFilter
 ```
 
 ```cs
-public sealed class YamlDocumentFilter : IDocumentFilter
-{
-    private IWebHostEnvironment HostingEnvironment { get; }
-
-    public YamlDocumentFilter(IWebHostEnvironment hostingEnvironment)
-    {}
-
-    public void Apply(OpenApiDocument swaggerDoc, DocumentFilterContext context)
-    {}
-}
-```
-
-```cs
 public class ContactSettings
 {
     public string? Name { get; set; }
@@ -442,7 +387,7 @@ public class LicenseSettings
 ```
 
 ```cs
-public class SecuritySettings
+public class SwaggerSecuritySettings
 {
     public string? Title { get; set; }
 

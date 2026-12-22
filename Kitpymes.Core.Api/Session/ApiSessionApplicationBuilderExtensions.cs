@@ -7,10 +7,12 @@
 
 namespace Kitpymes.Core.Api.ApiSession;
 
+using System;
 using Kitpymes.Core.Api.ApiSession.Settings;
 using Kitpymes.Core.Api.Session.Middleware;
 using Kitpymes.Core.Shared.Extensions;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.DependencyInjection;
 
 /*
     Clase de extensión ApiSessionApplicationBuilderExtensions
@@ -27,25 +29,26 @@ using Microsoft.AspNetCore.Builder;
 public static class ApiSessionApplicationBuilderExtensions
 {
     /// <summary>
-    /// Carga el middlware para la configuración del usuario logueado.
+    /// Carga el middlware que rellena la sesión de la petición con el inquilino y el usuario. Va después de la autenticación.
     /// </summary>
+    /// <remarks>
+    /// <para>Con varios esquemas de autenticación, si alguna acción o política elige el suyo, va después de
+    /// <c>UseAuthorization</c>: es quien autentica con ese esquema, y antes la sesión tendría el usuario del esquema por
+    /// defecto. A cambio, los manejadores de autorización no ven la sesión.</para>
+    /// </remarks>
     /// <param name="application">Define una clase que proporciona los mecanismos para configurar la solicitud de una aplicación.</param>
     /// <returns>IApplicationBuilder.</returns>
+    /// <exception cref="InvalidOperationException">Si la sesión está habilitada y no se llamó a <c>LoadSession</c> en los servicios.</exception>
     public static IApplicationBuilder LoadSession(this IApplicationBuilder application)
     {
         var settings = application.ToService<SessionSettings>();
 
         if (settings?.Enabled == true)
         {
-#pragma warning disable KPY0013 // La clase obsoleta sigue funcionando hasta la 3.0.0: lo de la aplicación se fija al arrancar.
-            ApiSession.IsDevelopment = application.ToIsDevelopment();
-
-            if (settings.IsMultitenancy == true)
+            if (application.ApplicationServices.GetService<IServiceProviderIsService>()?.IsService(typeof(IApiSession)) != true)
             {
-                ApiSession.IsMultitenancy = true;
+                throw new InvalidOperationException("La sesión está habilitada, pero falta IApiSession: llama a LoadSession también en los servicios.");
             }
-
-#pragma warning restore KPY0013
 
             application.UseMiddleware<SessionMiddleware>();
         }

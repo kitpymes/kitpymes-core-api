@@ -10,30 +10,16 @@ namespace Kitpymes.Core.Api.ApiSession;
 using System.Threading;
 
 /// <summary>
-/// La sesión del flujo asíncrono en curso: la de la petición, o la de un trabajo de fondo.
+/// La sesión de la petición en curso, que sigue el flujo asíncrono.
 /// </summary>
 internal static class ApiSessionContext
 {
     private static readonly AsyncLocal<ApiSessionState?> CurrentState = new ();
 
     /// <summary>
-    /// Obtiene la sesión del flujo en curso, o <c>null</c> si aún no tiene.
-    /// </summary>
-    public static ApiSessionState? Current => CurrentState.Value;
-
-    /// <summary>
     /// Obtiene la sesión de la petición en curso, o <c>null</c> fuera de una petición.
     /// </summary>
     public static ApiSessionState? CurrentRequest => CurrentState.Value?.IsRequest == true ? CurrentState.Value : null;
-
-    /// <summary>
-    /// Obtiene la sesión del flujo en curso para escribir en ella; si no tiene, le abre una.
-    /// </summary>
-    /// <remarks>
-    /// Fuera de una petición, la sesión abierta es de este flujo y de lo que arranque después desde él.
-    /// Si se abre dentro de un método asíncrono, al salir de él vuelve la que había.
-    /// </remarks>
-    public static ApiSessionState Writable => CurrentState.Value ??= new ApiSessionState();
 
     /// <summary>
     /// Abre la sesión de la petición en curso. Se llama al principio de la petición, en un método asíncrono que

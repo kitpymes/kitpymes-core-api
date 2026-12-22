@@ -8,7 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Kitpymes.Core.Shared" Version="2.0.1" />
+    <PackageReference Include="Kitpymes.Core.Shared" Version="3.0.1" />
   </ItemGroup>
 
   <ItemGroup>

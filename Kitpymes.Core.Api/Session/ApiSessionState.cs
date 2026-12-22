@@ -8,7 +8,7 @@
 namespace Kitpymes.Core.Api.ApiSession;
 
 /// <summary>
-/// Los datos de una sesión: la de una petición o la de un flujo de fondo.
+/// Los datos de una sesión: la de una petición o la de un scope fuera de ella.
 /// </summary>
 internal sealed class ApiSessionState : IApiSession
 {
@@ -34,15 +34,4 @@ internal sealed class ApiSessionState : IApiSession
     /// Obtiene o establece un valor que indica si es la sesión de una petición.
     /// </summary>
     public bool IsRequest { get; set; }
-
-    /// <summary>
-    /// Borra los datos de la petición.
-    /// </summary>
-    public void ClearRequestValues()
-    {
-        Key = null;
-        IsAuthenticated = false;
-        User = null;
-        Tenant = null;
-    }
 }

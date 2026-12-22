@@ -4,18 +4,13 @@
   <Import Project="$(KitpymesRoot)docs/props/Pack.Build.props" Condition="Exists('$(KitpymesRoot)docs/props/Pack.Build.props')" />
   
   <ItemGroup>
-    <PackageReference Include="Kitpymes.Core.Shared" Version="2.0.1" />
-  
-    <PackageReference Include="Kitpymes.Core.Entities" Version="2.0.0" />
-  
-    <PackageReference Include="Kitpymes.Core.Results" Version="1.2.2" />
+    <PackageReference Include="Kitpymes.Core.Shared" Version="3.0.1" />
   </ItemGroup>
     
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Versioning.ApiExplorer" Version="5.1.0" />
     <PackageReference Include="Microsoft.AspNetCore.SpaServices.Extensions" Version="8.0.1" />
     <PackageReference Include="Swashbuckle.AspNetCore" Version="6.5.0" />
-    <PackageReference Include="YamlDotNet" Version="15.1.0" />
   </ItemGroup>
 
 </Project>

@@ -1,10 +1,8 @@
-﻿#pragma warning disable KPY0013 // Ejemplo con la clase obsoleta ApiSession, que sigue hasta la 3.0.0.
-using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
 using System.Security.Claims;
 using System;
 using System.Collections.Generic;
-using Tests.Api.Session.Settings;
 using Kitpymes.Core.Shared.Extensions;
 using System.Data;
 using Microsoft.AspNetCore.Http;
@@ -20,7 +18,7 @@ namespace Tests.Api.Session.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public class SessionController(IConfiguration config) : ControllerBase
+public class SessionController(IConfiguration config, IApiSession session) : ControllerBase
 {
     private readonly IConfiguration _config = config;
 
@@ -28,7 +26,7 @@ public class SessionController(IConfiguration config) : ControllerBase
     [AllowAnonymous]
     public IActionResult Login([FromQuery] UserModel user)
     {        
-        if (AppSession.IsAutenticated)
+        if (session.IsAuthenticated)
         {
             return Ok($"El usuario ya se encuentra logueado.");
         }
@@ -46,7 +44,7 @@ public class SessionController(IConfiguration config) : ControllerBase
             Permissions = ["View", "Create", "Edit", "Delete"],
         }.ToSerialize();
 
-        var claims = new List<Claim> { new(AppSession.UserClaimType, userSession) };
+        var claims = new List<Claim> { new(ApiSessionClaimTypes.User, userSession) };
 
         var token = GetToken(claims);
 
@@ -61,15 +59,14 @@ public class SessionController(IConfiguration config) : ControllerBase
 
         return Ok(new
         {
-            AppSession = new
+            Session = new
             {
-                AppSession.UserClaimType,
-                AppSession.IsAutenticated,
-                AppSession.IsDevelopment,
-                AppSession.IsMultitenancy,
-                AppSession.Key,
-                AppSession.Tenant,
-                AppSession.User,
+                session.IsAuthenticated,
+                session.IsDevelopment,
+                session.IsMultitenancy,
+                session.Key,
+                session.Tenant,
+                session.User,
             },
             ClaimsPrincipal = new
             {

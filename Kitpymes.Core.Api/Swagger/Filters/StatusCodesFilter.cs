@@ -8,10 +8,10 @@
 namespace Kitpymes.Core.Api.Swagger.Filters;
 
 using System.Linq;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.OpenApi.Models;
 using Swashbuckle.AspNetCore.SwaggerGen;
+using Kitpymes.Core.Api.Swagger.Extensions;
 using Kitpymes.Core.Shared.Extensions;
 using Kitpymes.Core.Shared;
 
@@ -27,16 +27,11 @@ public sealed class StatusCodesFilter : IOperationFilter
         {
             operation.Responses ??=[];
 
-            operation.Responses.Add(
+            operation.Responses.TryAdd(
                 StatusCodes.Status500InternalServerError.ToStringFormat(),
                 new OpenApiResponse { Description = SharedResource.MsgFriendlyUnexpectedError });
 
-            var authorizeAttributes = context?.MethodInfo?.DeclaringType?
-                .GetCustomAttributes(true)?
-                    .Union(context.MethodInfo.GetCustomAttributes(true))?
-                    .OfType<AuthorizeAttribute>();
-
-            if (authorizeAttributes?.Any() == true)
+            if (context.GetEffectiveAuthorize().Count > 0)
             {
                 var string401 = StatusCodes.Status401Unauthorized.ToStringFormat();
 

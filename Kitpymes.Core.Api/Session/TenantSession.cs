@@ -42,11 +42,6 @@ public class TenantSession
     public string? Subdomain { get; set; }
 
     /// <summary>
-    /// Obtiene un valor que indica si el inquilino es master.
-    /// </summary>
-    public bool IsMaster => Name == "Master";
-
-    /// <summary>
     /// Obtiene o establece un valor que indica si esta activo.
     /// </summary>
     public bool IsActive { get; set; }

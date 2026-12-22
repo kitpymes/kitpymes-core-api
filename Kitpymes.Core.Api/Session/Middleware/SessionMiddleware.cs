@@ -9,11 +9,14 @@ namespace Kitpymes.Core.Api.Session.Middleware;
 
 using System;
 using System.Linq;
+using System.Security.Claims;
+using System.Text.Json;
 using System.Threading.Tasks;
 using Kitpymes.Core.Api.ApiSession;
 using Kitpymes.Core.Api.ApiSession.Settings;
 using Kitpymes.Core.Shared.Extensions;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 
 /*
     Clase del middlware SessionMiddleware
@@ -42,15 +45,8 @@ public class SessionMiddleware(RequestDelegate requestDelegate)
     /// <returns>Task.</returns>
     public async Task InvokeAsync(HttpContext httpContext)
     {
-        // La sesión de la petición la abre LoadSession al principio de la tubería y no se reinicia aquí: lo que haya
-        // escrito un middleware anterior se queda. Si no se abrió (los servicios no pasaron por LoadSession), se abre ahora.
-        var session = ApiSessionContext.CurrentRequest;
-
-        if (session is null)
-        {
-            session = new ApiSessionState();
-            ApiSessionContext.BeginRequest(session);
-        }
+        // La abre LoadSession al principio de la tubería: lo que haya escrito un middleware anterior se queda.
+        var session = httpContext.RequestServices.GetRequiredService<IApiSession>();
 
         var settings = (SessionSettings)httpContext.RequestServices.ToRequiredService(typeof(SessionSettings));
 
@@ -64,15 +60,40 @@ public class SessionMiddleware(RequestDelegate requestDelegate)
             }
         }
 
-        if (httpContext.Request.ToHeader("Authorization")?
-                .Any(x => x?.StartsWith("Bearer ", StringComparison.InvariantCultureIgnoreCase) ?? false) ?? false)
+        // Quién es el usuario lo dice la autenticación, no la cabecera: con un token que no vale, la petición sigue sin usuario.
+        var user = GetUser(httpContext.User);
+
+        if (user is not null)
         {
             // Si la tubería se vuelve a ejecutar en la misma petición (manejador de errores), la clave no cambia.
             session.Key ??= Guid.NewGuid().ToSecuencial().ToString();
             session.IsAuthenticated = true;
-            session.User = httpContext.User.ToGet<UserSession>(ApiSessionClaimTypes.User).ToThrowIfNullOrEmpty();
+            session.User = user;
         }
 
         await RequestDelegate(httpContext).ConfigureAwait(false);
+    }
+
+    private static UserSession? GetUser(ClaimsPrincipal principal)
+    {
+        // Una petición puede traer varias identidades, y sólo valen las que ha dado por buenas la autenticación: la claim tiene
+        // que venir en una de ellas.
+        var identity = principal.Identities.FirstOrDefault(x => x.IsAuthenticated && x.HasClaim(claim => claim.Type == ApiSessionClaimTypes.User));
+
+        if (identity is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return new ClaimsPrincipal(identity).ToGet<UserSession>(ApiSessionClaimTypes.User);
+        }
+        catch (JsonException)
+        {
+            // Una claim que no es un UserSession en JSON no es un usuario: la petición sigue sin sesión, y si la ruta la
+            // necesita, la deniega la autorización.
+            return null;
+        }
     }
 }

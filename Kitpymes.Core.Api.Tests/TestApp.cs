@@ -1,4 +1,3 @@
-#pragma warning disable KPY0013 // Los tests prueban también la clase obsoleta ApiSession, que sigue hasta la 3.0.0.
 using System;
 using System.Collections.Generic;
 using System.Net.Http;
@@ -7,13 +6,15 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Routing;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Kitpymes.Core.Api.ApiSession;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
-// La sesión de Api guarda su estado en estáticos (ApiSession): los tests no pueden ir en paralelo.
+// SessionGate y la salida de errores de la consola son del proceso: los tests no pueden ir en paralelo.
 [assembly: DoNotParallelize]
 
 namespace Kitpymes.Core.Api.Tests
@@ -51,6 +52,9 @@ namespace Kitpymes.Core.Api.Tests
                     {
                         s.AddControllers().AddApplicationPart(typeof(TestApp).Assembly);
                         services(s);
+
+                        // La pone LoadApiVersioning; sin ella, las rutas de ThingsController no dejan arrancar el enrutado.
+                        s.PostConfigure<RouteOptions>(o => o.ConstraintMap.TryAdd("apiVersion", typeof(ApiVersionRouteConstraint)));
                     });
 
                     web.Configure(app =>
@@ -110,6 +114,47 @@ namespace Kitpymes.Core.Api.Tests
         public string Get() => "v2";
     }
 
+    /// <summary>La misma acción con la versión en la ruta y sin ella.</summary>
+    [ApiController]
+    [ApiVersion("1.0")]
+    [ApiVersion("2.0")]
+    [Route("things")]
+    [Route("v{version:apiVersion}/things")]
+    public sealed class ThingsController : ControllerBase
+    {
+        [HttpGet]
+        public string Get() => "cosas";
+    }
+
+    /// <summary>La acción la declara la base, y quién entra lo dice cada controlador.</summary>
+    [ApiController]
+    public abstract class InheritedActionController : ControllerBase
+    {
+        [HttpGet]
+        public string Get() => "heredada";
+    }
+
+    [Authorize]
+    public abstract class ProtectedActionController : InheritedActionController
+    {
+        [HttpGet("mine")]
+        public string GetMine() => "protegida";
+    }
+
+    [ApiVersionNeutral]
+    [AllowAnonymous]
+    [Route("inherited/public")]
+    public sealed class InheritedPublicController : ProtectedActionController
+    {
+    }
+
+    [ApiVersionNeutral]
+    [Authorize]
+    [Route("inherited/private")]
+    public sealed class InheritedPrivateController : InheritedActionController
+    {
+    }
+
     /// <summary>Para parar una petición a mitad y meter otra mientras tanto.</summary>
     internal static class SessionGate
     {
@@ -130,13 +175,16 @@ namespace Kitpymes.Core.Api.Tests
     [Route("session")]
     public sealed class SessionController : ControllerBase
     {
+        // Sin LoadSession en los servicios no hay sesión.
+        private IApiSession? Session => HttpContext.RequestServices.GetService<IApiSession>();
+
         [HttpGet]
         public IDictionary<string, string?> Get() => new Dictionary<string, string?>
         {
-            ["authenticated"] = ApiSession.ApiSession.IsAutenticated.ToString(),
-            ["email"] = ApiSession.ApiSession.User?.Email,
-            ["tenant"] = ApiSession.ApiSession.Tenant?.Name,
-            ["key"] = ApiSession.ApiSession.Key,
+            ["authenticated"] = (Session?.IsAuthenticated == true).ToString(),
+            ["email"] = Session?.User?.Email,
+            ["tenant"] = Session?.Tenant?.Name,
+            ["key"] = Session?.Key,
         };
 
         /// <summary>Lo que ve la sesión inyectada (IApiSession) en esta petición.</summary>
@@ -149,7 +197,6 @@ namespace Kitpymes.Core.Api.Tests
             ["key"] = session.Key,
             ["development"] = session.IsDevelopment.ToString(),
             ["multitenancy"] = session.IsMultitenancy.ToString(),
-            ["sameAsStatic"] = (ReferenceEquals(session.User, ApiSession.ApiSession.User) && session.Key == ApiSession.ApiSession.Key).ToString(),
             ["sameInChildScope"] = SameInChildScope(session).ToString(),
         };
 
