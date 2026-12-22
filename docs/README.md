@@ -198,6 +198,7 @@ Dentro de una petición es la de la petición, también desde un scope hijo; fue
 El usuario llega en la claim `ApiSessionClaimTypes.User` (el `UserSession` en JSON) de una identidad autenticada.
 
 - Con varios esquemas de autenticación, si alguna acción o política elige el suyo (`[Authorize(AuthenticationSchemes = "...")]`), `LoadSession` va después de `UseAuthorization`: antes, la sesión tendría el usuario del esquema por defecto. A cambio, los manejadores de autorización no ven la sesión.
+- Delante de `UseAuthentication`, la aplicación no arranca: la sesión no tendría el usuario que autentica. Si hace falta delante (para el inquilino, o por una autenticación propia), se llama en los dos sitios.
 - El inquilino sale del subdominio y el usuario, de la autenticación: que ese usuario sea de ese inquilino lo comprueba la aplicación.
 
 ### Spa

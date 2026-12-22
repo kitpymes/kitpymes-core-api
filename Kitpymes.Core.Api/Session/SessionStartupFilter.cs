@@ -13,9 +13,11 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 
 /// <summary>
-/// Abre la sesión de cada petición al principio de la tubería, antes de cualquier middleware de la aplicación.
+/// Abre la sesión de cada petición al principio de la tubería, antes de cualquier middleware de la aplicación, y comprueba el
+/// orden de <c>LoadSession</c>.
 /// </summary>
-internal sealed class SessionStartupFilter : IStartupFilter
+internal sealed class SessionStartupFilter(SessionOrder order)
+    : IStartupFilter
 {
     /// <inheritdoc/>
     public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => application =>
@@ -38,6 +40,10 @@ internal sealed class SessionStartupFilter : IStartupFilter
             }
         });
 
+        // Con WebApplication, la aplicación ya ha montado su tubería y next añade la autenticación si falta: se mira antes. Con
+        // una clase Startup o Configure, la monta next: se mira después.
+        order.Verify();
         next(application);
+        order.Verify();
     };
 }

@@ -1,3 +1,10 @@
+# v.3.1.0
+Menor: la aplicación no arranca si LoadSession va delante de UseAuthentication.
+- CAMBIO DE COMPORTAMIENTO: con application.LoadSession() delante de UseAuthentication(), la sesión no tenía el usuario que autentica y nada lo avisaba. Ahora lanza InvalidOperationException al arrancar, con lo que hay que cambiar: llamarlo después. Vale también si la autenticación la pone LoadSecurity o LoadAuthentication de Kitpymes.Core.Security.
+- También deja de arrancar quien lo tiene delante a propósito: sólo para el inquilino, o porque autentica por su cuenta (un middleware o un IStartupFilter propios) antes de LoadSession y después llama a UseAuthentication. Se arregla llamando a LoadSession también detrás: si allí no hay otro usuario, se queda el que había.
+- No lo ve: LoadSession dentro de una rama (UseWhen, Map) y UseAuthentication fuera, detrás (con WebApplication, nunca; sin ella, según lo que haga la rama); con varios esquemas de autenticación, que LoadSession vaya después de UseAuthorization si una acción o política elige el suyo; ni una aplicación con clase Startup que no llama a UseAuthentication.
+- Sin cambios en la API pública.
+
 # v.3.0.0
 Versión mayor: fuera la clase estática ApiSession (KPY0013) y todo lo que la sesión compartía entre peticiones; el usuario de la sesión sale de la autenticación y no de la cabecera; y arreglos de Swagger. Abajo, qué cambia y cómo migrar desde la 2.4.0.
 

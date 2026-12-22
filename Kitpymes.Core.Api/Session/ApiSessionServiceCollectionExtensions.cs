@@ -81,6 +81,7 @@ public static class ApiSessionServiceCollectionExtensions
 
             // Dentro de una petición, la de la petición también desde un scope hijo; fuera, la del scope.
             services.TryAddScoped<IApiSession>(serviceProvider => ApiSessionContext.CurrentRequest ?? serviceProvider.GetRequiredService<ApiSessionState>());
+            services.TryAddSingleton<SessionOrder>();
             services.TryAddEnumerable(ServiceDescriptor.Transient<IStartupFilter, SessionStartupFilter>());
         }
 
