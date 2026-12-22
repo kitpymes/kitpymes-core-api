@@ -35,6 +35,8 @@ public static class ApiSessionApplicationBuilderExtensions
     /// <para>Con varios esquemas de autenticación, si alguna acción o política elige el suyo, va después de
     /// <c>UseAuthorization</c>: es quien autentica con ese esquema, y antes la sesión tendría el usuario del esquema por
     /// defecto. A cambio, los manejadores de autorización no ven la sesión.</para>
+    /// <para>Delante de <c>UseAuthentication</c>, la aplicación no arranca (InvalidOperationException), salvo que se llame también
+    /// detrás.</para>
     /// </remarks>
     /// <param name="application">Define una clase que proporciona los mecanismos para configurar la solicitud de una aplicación.</param>
     /// <returns>IApplicationBuilder.</returns>
@@ -50,6 +52,7 @@ public static class ApiSessionApplicationBuilderExtensions
                 throw new InvalidOperationException("La sesión está habilitada, pero falta IApiSession: llama a LoadSession también en los servicios.");
             }
 
+            application.ApplicationServices.GetService<SessionOrder>()?.Add(application);
             application.UseMiddleware<SessionMiddleware>();
         }
 
