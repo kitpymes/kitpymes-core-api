@@ -14,12 +14,10 @@ using System.Linq;
 using Kitpymes.Core.Api.Swagger.Extensions;
 using Kitpymes.Core.Api.Swagger.Settings;
 using Kitpymes.Core.Shared.Extensions;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.OpenApi.Models;
 using Swashbuckle.AspNetCore.SwaggerGen;
-using YamlDotNet.Serialization.Schemas;
 
 /// <summary>
 /// Filtro para la autorización.
@@ -36,9 +34,9 @@ public class AuthorizationBearerFilter(IServiceProvider serviceProvider)
     /// <inheritdoc/>
     public void Apply(OpenApiOperation operation, OperationFilterContext context)
     {
-        var authorizeAttributes = context.GetControllerAndActionAttributes<AuthorizeAttribute>();
+        var authorizeAttributes = context.GetEffectiveAuthorize();
 
-        if (authorizeAttributes?.Any() == true)
+        if (authorizeAttributes.Count > 0)
         {
             var settings = (ServiceProvider?.GetService(typeof(IOptions<SwaggerSettings>)) as IOptions<SwaggerSettings>)?.Value;
 

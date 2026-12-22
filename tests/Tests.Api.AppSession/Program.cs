@@ -4,7 +4,6 @@ using Microsoft.Extensions.Hosting;
 using System;
 using System.Text.Json.Serialization;
 using Kitpymes.Core.Api.ApiSession;
-using Tests.Api.Session.Settings;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
@@ -141,12 +140,13 @@ if (application.Environment.IsDevelopment())
 application.UseHttpsRedirection();
 
 application.UseAuthentication();
+
+/***  Configuración de la sesión: después de la autenticación  ***/
+application.LoadSession();
+
 application.UseAuthorization();
 
 application.MapControllers();
-
-/***  Configuración de la sesión  ***/
-application.LoadSession();
 
 await application.RunAsync();
 

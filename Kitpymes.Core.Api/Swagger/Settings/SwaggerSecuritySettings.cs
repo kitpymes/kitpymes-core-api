@@ -9,7 +9,6 @@ namespace Kitpymes.Core.Api.Swagger.Settings
 {
     using System;
     using Microsoft.OpenApi.Models;
-    using YamlDotNet.Serialization;
 
     /*
        Clase de configuración SwaggerSecuritySettings

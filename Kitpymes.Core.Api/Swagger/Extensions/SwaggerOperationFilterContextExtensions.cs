@@ -11,6 +11,7 @@ namespace Kitpymes.Core.Api.Swagger.Extensions
     using System.Collections.Generic;
     using System.Linq;
     using System.Reflection;
+    using Microsoft.AspNetCore.Authorization;
     using Swashbuckle.AspNetCore.SwaggerGen;
 
     /// <summary>
@@ -37,6 +38,25 @@ namespace Kitpymes.Core.Api.Swagger.Extensions
             }
 
             return controllerAttributes?.Concat(actionAttributes);
+        }
+
+        /// <summary>
+        /// Obtiene los <c>[Authorize]</c> que obligan a tener usuario: los de la acción y los de su controlador, también si
+        /// la acción es heredada. Ninguno si uno de los dos lleva <c>[AllowAnonymous]</c>, que manda sobre ellos.
+        /// </summary>
+        /// <param name="context">El contexto de la operación.</param>
+        /// <returns>Los atributos.</returns>
+        internal static IReadOnlyCollection<AuthorizeAttribute> GetEffectiveAuthorize(this OperationFilterContext? context)
+        {
+            // Los metadatos traen los del controlador que se ejecuta, que puede no ser el que declara la acción.
+            var attributes = (context?.ApiDescription?.ActionDescriptor?.EndpointMetadata ?? Array.Empty<object>())
+                .Concat(context?.MethodInfo?.GetCustomAttributes(true) ?? Array.Empty<object>())
+                .Concat(context?.MethodInfo?.DeclaringType?.GetCustomAttributes(true) ?? Array.Empty<object>())
+                .ToList();
+
+            return attributes.OfType<IAllowAnonymous>().Any()
+                ? Array.Empty<AuthorizeAttribute>()
+                : attributes.OfType<AuthorizeAttribute>().ToList();
         }
     }
 }

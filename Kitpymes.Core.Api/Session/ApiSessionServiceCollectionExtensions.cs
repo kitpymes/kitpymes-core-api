@@ -72,12 +72,6 @@ public static class ApiSessionServiceCollectionExtensions
     {
         if (sessionSettings?.Enabled == true)
         {
-            var isMultitenancy = sessionSettings.IsMultitenancy == true;
-
-#pragma warning disable KPY0013 // La clase obsoleta sigue funcionando hasta la 3.0.0: lo de la aplicación se fija al arrancar.
-            ApiSession.IsMultitenancy = isMultitenancy;
-#pragma warning restore KPY0013
-
             services.TryAddSingleton(sessionSettings);
             services.TryAddScoped(serviceProvider => new ApiSessionState
             {

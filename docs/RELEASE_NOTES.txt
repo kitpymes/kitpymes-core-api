@@ -1,3 +1,32 @@
+# v.3.0.0
+Versión mayor: fuera la clase estática ApiSession (KPY0013) y todo lo que la sesión compartía entre peticiones; el usuario de la sesión sale de la autenticación y no de la cabecera; y arreglos de Swagger. Abajo, qué cambia y cómo migrar desde la 2.4.0.
+
+## Cambios incompatibles y cómo migrar
+
+1. Se quita ApiSession (obsoleta desde la 2.2.0). Inyectar IApiSession, que es de cada petición; no inyectarla en un singleton.
+     Antes: var email = ApiSession.User?.Email;
+     Después: public class MyService(IApiSession session) { ... session.User?.Email ... }
+     Antes: new Claim(ApiSession.UserClaimType, json)
+     Después: new Claim(ApiSessionClaimTypes.User, json) (el mismo valor: los tokens ya emitidos siguen valiendo)
+   ApiSession.IsAutenticated es IApiSession.IsAuthenticated. Clear() no tiene sustituto: cada petición empieza vacía, y fuera de una petición, cada scope.
+   Los espacios de nombres no cambian (UserSession, TenantSession e IApiSession siguen en Kitpymes.Core.Api.ApiSession).
+2. CAMBIO DE COMPORTAMIENTO, sin error de compilación: LoadSession ya no mira la cabecera Authorization. Hay usuario en la sesión si alguna de las identidades que la autenticación ha dado por buenas lleva la claim ApiSessionClaimTypes.User con un UserSession.
+   - Con cabecera Bearer y sin usuario válido (token caducado, mal formado, de otra clave), la petición sigue sin usuario; antes lanzaba una excepción y tumbaba también las rutas públicas. Si la ruta pide usuario, la rechaza la autorización (con Kitpymes.Core.Security 2.x, con una UnauthorizedAccessException que la aplicación convierte en 401).
+   - Con otra autenticación (una cookie), la sesión tiene usuario; antes, no.
+   - Application.LoadSession va después de UseAuthentication: delante, la sesión no tiene usuario nunca. Con varios esquemas de autenticación, si alguna acción o política elige el suyo, va después de UseAuthorization: antes, la sesión tendría el usuario del esquema por defecto (también pasaba en la 2.x).
+3. Application.LoadSession lanza InvalidOperationException al arrancar si la sesión está habilitada y no se llamó a LoadSession en los servicios (con SessionSettings registrado a mano). Llamar a services.LoadSession(settings).
+4. Se quita SessionSettings.User: era un usuario común a todo el proceso. El usuario de la petición es IApiSession.User. "User" en la configuración de la sesión se ignora, sin error.
+5. Se quita TenantSession.IsMaster: decidía por el nombre del inquilino (Name == "Master"), que lo elige quien se registra. Decidirlo en la aplicación con el identificador del inquilino. Quien devuelva un TenantSession en una respuesta deja de enviar isMaster.
+6. Se quita YamlDocumentFilter: escribía swagger.yaml en el servidor en cada petición del documento, uno solo para todas las versiones. El yaml de cada versión lo sirve Swagger: /swagger/v1/swagger.yaml. Borrar el swagger.yaml que quede en la carpeta de la aplicación.
+7. CAMBIO DE COMPORTAMIENTO en el documento de Swagger: sólo se quita la ruta repetida de una acción que se publica con la versión en la ruta y sin ella (en la versión por defecto queda la que no la lleva; en las demás, la que sí). Las demás rutas de la acción se quedan. Antes, en la versión por defecto se quitaba, con la versión en la URL, toda ruta que llevara su número, aunque fuera la única de su acción; con la versión en la cabecera, las dos salían repetidas. En las demás versiones se quitaba toda ruta que no empezara por api/v1, api/v2...: con otro prefijo, o con la versión en la cabecera, el documento salía vacío. Quien genere código o contratos del documento tiene que volver a generarlos.
+8. Dependencias: Kitpymes.Core.Shared >= 3.0.1 (antes, >= 2.0.1; sus cambios, en sus notas); con una anterior fijada, el restore falla con NU1605. Api ya no trae Kitpymes.Core.Entities, Kitpymes.Core.Results ni YamlDotNet, que no usaba: quien los tomaba a través de Api tiene que referenciarlos él mismo.
+9. Se quita la constante SessionSettings.DefaultIsDevelopment, que no usaba nadie.
+
+## Corregido
+- Una acción con [AllowAnonymous], en ella o en su controlador, ya no sale en Swagger con candado ni con respuesta 401. Y una acción heredada sigue lo que diga el controlador que la publica: con [Authorize] en él, ahora sí sale con candado.
+- Una acción que declara su propia respuesta 500 ya no tumba el documento de Swagger (ArgumentException); se queda la suya.
+- El paquete se compara al empaquetar con la API pública de la 2.x.
+
 # v.2.4.0
 Corrección: Api ya no trae Kitpymes.Core.Logger, que no usaba. Es menor y no parche porque quien tomaba Logger sólo a través de Api deja de recibirlo.
 - Api dependía de Logger, Logger.Abstractions y Logger.Serilog 2.1.0 sin usarlos. Una aplicación que subía sólo Logger.Abstractions o sólo Logger.Serilog a la 3.0.0 se quedaba con los otros en la 2.1.0: compilaba y, al usar Logger, fallaba con TypeLoadException (ILogger, ILoggerService y SerilogProvider se quitaron en la 3.0.0). Quien referencia los tres en la misma versión, o Kitpymes.Core.Logger 3.0.0 directamente, no tenía el fallo.

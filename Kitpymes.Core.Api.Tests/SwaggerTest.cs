@@ -97,38 +97,52 @@ namespace Kitpymes.Core.Api.Tests
         }
 
         [TestMethod]
-        public async Task SwaggerJson_Passing_Enabled_Returns_YamlCopyInContentRoot()
+        public async Task SwaggerJson_Passing_InheritedActions_Returns_WhatTheirControllerSays()
         {
             using var document = await GetDocumentAsync(o => o.WithEnabled());
 
-            var yaml = Path.Combine(_contentRoot, "swagger.yaml");
-            Assert.IsTrue(File.Exists(yaml));
-            StringAssert.Contains(await File.ReadAllTextAsync(yaml), "/api/values");
+            var paths = document.RootElement.GetProperty("paths");
+            var anonymous = paths.GetProperty("/inherited/public/mine").GetProperty("get");
+            var authorized = paths.GetProperty("/inherited/private").GetProperty("get");
+
+            Assert.IsFalse(anonymous.TryGetProperty("security", out _), "Una acción heredada por un controlador con [AllowAnonymous] sale con candado.");
+            Assert.IsFalse(anonymous.GetProperty("responses").TryGetProperty("401", out _));
+            Assert.IsTrue(authorized.TryGetProperty("security", out _), "Una acción heredada por un controlador con [Authorize] sale sin candado.");
+            Assert.IsTrue(authorized.GetProperty("responses").TryGetProperty("401", out _));
         }
 
         [TestMethod]
-        public async Task SwaggerJson_Passing_TextWithVersionAndRef_Returns_YamlOpenApiWithTextIntact()
+        public async Task SwaggerJson_Passing_ActionWithAndWithoutVersion_Returns_OneOfThemPerDocument()
+        {
+            await using var app = await StartAsync(o => o.WithEnabled());
+            using var client = app.Client();
+
+            async Task<string> ThingsAsync(string version)
+            {
+                using var document = JsonDocument.Parse(await client.GetStringAsync(new Uri($"/swagger/{version}/swagger.json", UriKind.Relative)));
+                return string.Join(" ", document.RootElement.GetProperty("paths").EnumerateObject().Select(x => x.Name).Where(x => x.Contains("things", StringComparison.Ordinal)));
+            }
+
+            Assert.AreEqual("/things", await ThingsAsync("v1"));
+            StringAssert.StartsWith(await ThingsAsync("v2"), "/v");
+            Assert.IsFalse((await ThingsAsync("v2")).Contains(' ', StringComparison.Ordinal), "La ruta sale repetida.");
+        }
+
+        [TestMethod]
+        public async Task SwaggerYaml_Passing_TwoVersions_Returns_EachDocumentAndNoFileWritten()
         {
             const string description = "Compatible con OAuth 2.0; ver ref: RFC 6750";
-            var errors = new StringWriter();
-            var previous = Console.Error;
-            Console.SetError(errors);
-            try
-            {
-                using var document = await GetDocumentAsync(o => o.WithEnabled().WithDescription(description));
-            }
-            finally
-            {
-                Console.SetError(previous);
-            }
+            await using var app = await StartAsync(o => o.WithEnabled().WithDescription(description));
+            using var client = app.Client();
 
-            var path = Path.Combine(_contentRoot, "swagger.yaml");
-            Assert.IsTrue(File.Exists(path), "No se ha escrito swagger.yaml: " + errors);
-            Assert.AreEqual(string.Empty, errors.ToString());
-            var yaml = await File.ReadAllTextAsync(path);
+            var v1 = await client.GetStringAsync(new Uri("/swagger/v1/swagger.yaml", UriKind.Relative));
+            var v2 = await client.GetStringAsync(new Uri("/swagger/v2/swagger.yaml", UriKind.Relative));
 
-            StringAssert.Contains(yaml, description, "El yaml cambia el texto de la descripción: " + yaml);
-            StringAssert.StartsWith(yaml, "openapi: 3.0", "El yaml no es un documento OpenAPI: " + yaml);
+            StringAssert.StartsWith(v1, "openapi: 3.0", "No es un documento OpenAPI: " + v1);
+            StringAssert.Contains(v1, description);
+            StringAssert.Contains(v1, "/api/values/private");
+            Assert.IsFalse(v2.Contains("/api/values/private", StringComparison.Ordinal), "La v2 sale con las rutas de la v1.");
+            Assert.IsFalse(File.Exists(Path.Combine(_contentRoot, "swagger.yaml")), "Pedir el documento escribe un fichero en el servidor.");
         }
 
         [TestMethod]

@@ -33,11 +33,6 @@ public class SessionSettings
     /// </summary>
     public const bool DefaultMultitenancyEnabled = false;
 
-    /// <summary>
-    /// Valor por defecto que indica si es el ambiente de desarrollo.
-    /// </summary>
-    public const bool DefaultIsDevelopment = false;
-
     private bool _enabled = DefaultEnabled;
 
     private bool _multitenancyEnabled = DefaultMultitenancyEnabled;
@@ -73,11 +68,6 @@ public class SessionSettings
             }
         }
     }
-
-    /// <summary>
-    /// Obtiene o establece un valor que indica el usuario de la aplicación.
-    /// </summary>
-    public UserSession? User { get; set; }
 
     /// <summary>
     /// Obtiene o establece un valor que indica los inquilinos de la aplicación.

@@ -87,8 +87,6 @@ public static class SwaggerServiceCollectionExtensions
                    setupAction.OperationFilter<DefaultValuesFilter>();
 
                    setupAction.DocumentFilter<ApiExplorerDocumentFilter>();
-
-                   setupAction.DocumentFilter<YamlDocumentFilter>();
                });
         }
 
